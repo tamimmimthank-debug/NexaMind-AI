@@ -14,6 +14,9 @@ class NexaMindTokenizer:
         "<EOS>"
     ]
 
+    CLOSING_PUNCTUATION = set("।,.;:!?%)]}»”’")
+    OPENING_PUNCTUATION = set("([{«“‘")
+
     def __init__(self):
         self.token_to_id = {}
         self.id_to_token = []
@@ -129,7 +132,19 @@ class NexaMindTokenizer:
 
                 tokens.append(token)
 
-        return " ".join(tokens)
+        result = ""
+
+        for token in tokens:
+            if not result:
+                result = token
+            elif token in self.CLOSING_PUNCTUATION:
+                result += token
+            elif result[-1] in self.OPENING_PUNCTUATION:
+                result += token
+            else:
+                result += " " + token
+
+        return result
 
     def save_vocab(self, file_path="data/vocabulary.json"):
         path = Path(file_path)
