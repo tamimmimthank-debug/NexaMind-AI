@@ -5,6 +5,7 @@ import random
 class NexaMindResponseGenerator:
     def __init__(self, name="NexaMind AI"):
         self.name = name
+
         self.responses = {
             "greeting": [
                 "হ্যালো! কেমন আছো?",
@@ -13,6 +14,9 @@ class NexaMindResponseGenerator:
             ],
             "identity": [
                 f"আমার নাম {self.name}। আমি একটি পরীক্ষামূলক নিজস্ব AI সহকারী।"
+            ],
+            "capabilities": [
+                "আমি তোমার প্রশ্নের উত্তর খুঁজতে, সংরক্ষিত তথ্য ব্যবহার করতে, কথোপকথনের প্রসঙ্গ মনে রাখতে এবং তোমার দেওয়া সংশোধন যাচাই করে শেখার কাজে সাহায্য করতে পারি। তবে আমার বর্তমান জ্ঞান ও দক্ষতা সীমিত, তাই সব প্রশ্নের সঠিক উত্তর দিতে পারি না।"
             ],
             "thanks": [
                 "তোমাকে স্বাগতম!",
@@ -41,16 +45,22 @@ class NexaMindResponseGenerator:
         }
 
     def generate(self, intent, context=None):
-        options = self.responses.get(intent, self.responses["general"])
+        options = self.responses.get(
+            intent,
+            self.responses["general"]
+        )
         return random.choice(options)
 
     def add_response(self, intent, response):
         if not isinstance(intent, str) or not intent.strip():
             return False
+
         if not isinstance(response, str) or not response.strip():
             return False
 
-        self.responses.setdefault(intent, []).append(response.strip())
+        self.responses.setdefault(intent, []).append(
+            response.strip()
+        )
         return True
 
     def get_response_types(self):
