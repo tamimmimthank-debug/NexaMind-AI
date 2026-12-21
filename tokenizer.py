@@ -1,6 +1,6 @@
 
 import json
-import re
+import unicodedata
 from pathlib import Path
 from collections import Counter
 
@@ -17,18 +17,41 @@ class NexaMindTokenizer:
     def __init__(self):
         self.token_to_id = {}
         self.id_to_token = []
-
         self.build_vocabulary([])
 
     def tokenize(self, text):
         if not isinstance(text, str):
             return []
 
-        return re.findall(
-            r"\w+|[^\w\s]",
-            text,
-            flags=re.UNICODE
-        )
+        tokens = []
+        current = ""
+
+        for char in text:
+            category = unicodedata.category(char)
+
+            if char.isspace():
+                if current:
+                    tokens.append(current)
+                    current = ""
+
+            elif (
+                char.isalnum()
+                or category.startswith("M")
+                or char in ("\u200c", "\u200d")
+            ):
+                current += char
+
+            else:
+                if current:
+                    tokens.append(current)
+                    current = ""
+
+                tokens.append(char)
+
+        if current:
+            tokens.append(current)
+
+        return tokens
 
     def build_vocabulary(
         self,
@@ -72,7 +95,6 @@ class NexaMindTokenizer:
 
     def encode(self, text, add_special_tokens=False):
         tokens = self.tokenize(text)
-
         unknown_id = self.token_to_id["<UNK>"]
 
         token_ids = [
