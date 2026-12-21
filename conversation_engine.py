@@ -6,6 +6,7 @@ from personality import NexaMindPersonality
 from question_analyzer import NexaMindQuestionAnalyzer
 from knowledge import NexaMindKnowledge
 from knowledge_retriever import NexaMindKnowledgeRetriever
+from correction_manager import NexaMindCorrectionManager
 
 
 class NexaMindConversationEngine:
@@ -19,18 +20,52 @@ class NexaMindConversationEngine:
 
         self.knowledge = NexaMindKnowledge()
         self.retriever = NexaMindKnowledgeRetriever(self.knowledge)
+        self.corrections = NexaMindCorrectionManager()
 
         self.last_analysis = None
 
-    def find_knowledge_answer(self, message):
+    def record_correction(self, question, wrong_answer, correct_answer):
+        return self.corrections.add_correction(
+            question,
+            wrong_answer,
+            correct_answer
+        )
 
+    def verify_correction(self, correction_id):
+        return self.corrections.verify_correction(correction_id)
+
+    def get_pending_corrections(self):
+        return [
+            item for item in self.corrections.get_all()
+            if item.get("verified") is False
+        ]
+
+    def find_verified_correction(self, message):
+        if not isinstance(message, str):
+            return None
+
+        normalized = message.strip().casefold()
+
+        if not normalized:
+            return None
+
+        for item in reversed(self.corrections.get_verified_corrections()):
+            question = item.get("question", "")
+
+            if isinstance(question, str):
+                if question.strip().casefold() == normalized:
+                    return item.get("correct_answer")
+
+        return None
+
+    def find_knowledge_answer(self, message):
         try:
             results = self.retriever.search(message, limit=1)
 
             if results:
                 return results[0]["information"]
 
-        except (AttributeError, TypeError, ValueError):
+        except (AttributeError, TypeError, ValueError, KeyError):
             pass
 
         keywords = self.analyzer.extract_keywords(message)
@@ -62,18 +97,21 @@ class NexaMindConversationEngine:
         return best[1]
 
     def process(self, message):
-
         if not isinstance(message, str) or not message.strip():
             return "কিছু একটা লিখে পাঠাও।"
 
         message = message.strip()
-
         self.context.add_message("user", message)
 
         self.last_analysis = self.analyzer.analyze(message)
         detected_intent = self.intent.detect(message)
 
-        if detected_intent == "greeting":
+        verified_answer = self.find_verified_correction(message)
+
+        if verified_answer:
+            response = verified_answer
+
+        elif detected_intent == "greeting":
             response = self.personality.greeting()
 
         elif detected_intent == "identity":
@@ -97,7 +135,6 @@ class NexaMindConversationEngine:
             )
 
         self.context.add_message("assistant", response)
-
         return response
 
     def get_history(self, limit=20):
