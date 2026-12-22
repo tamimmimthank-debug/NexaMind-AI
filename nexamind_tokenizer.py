@@ -1,5 +1,5 @@
 import json
-import re
+import unicodedata
 from pathlib import Path
 
 
@@ -12,43 +12,53 @@ class NexaMindTokenizer:
 
     def __init__(self):
         self.special_tokens = [
-            self.PAD,
-            self.UNK,
-            self.BOS,
-            self.EOS
+            self.PAD, self.UNK, self.BOS, self.EOS
         ]
-
         self.vocab = {
             token: index
             for index, token in enumerate(self.special_tokens)
         }
-
         self.reverse_vocab = {
-            index: token
-            for token, index in self.vocab.items()
+            index: token for token, index in self.vocab.items()
         }
 
     def tokenize(self, text):
         if not isinstance(text, str):
             raise TypeError("Text must be a string")
 
-        return re.findall(
-            r"\w+|[^\w\s]",
-            text,
-            flags=re.UNICODE
-        )
+        tokens = []
+        current = ""
+
+        for char in text:
+            category = unicodedata.category(char)
+
+            if category[0] in ("L", "N", "M") or char == "_":
+                current += char
+            else:
+                if current:
+                    tokens.append(current)
+                    current = ""
+
+                if not char.isspace():
+                    tokens.append(char)
+
+        if current:
+            tokens.append(current)
+
+        return tokens
 
     def train(self, texts, min_frequency=1):
         if not isinstance(texts, (list, tuple)):
             raise TypeError("Texts must be a list or tuple")
 
+        if not isinstance(min_frequency, int) or min_frequency < 1:
+            raise ValueError("min_frequency must be a positive integer")
+
         frequencies = {}
 
         for text in texts:
             for token in self.tokenize(text):
-                frequencies[token] = (
-                    frequencies.get(token, 0) + 1
-                )
+                frequencies[token] = frequencies.get(token, 0) + 1
 
         self.vocab = {
             token: index
@@ -60,26 +70,19 @@ class NexaMindTokenizer:
                 self.vocab[token] = len(self.vocab)
 
         self.reverse_vocab = {
-            index: token
-            for token, index in self.vocab.items()
+            index: token for token, index in self.vocab.items()
         }
 
         return len(self.vocab)
 
     def encode(self, text, add_special_tokens=True):
-        tokens = self.tokenize(text)
-
         ids = [
             self.vocab.get(token, self.vocab[self.UNK])
-            for token in tokens
+            for token in self.tokenize(text)
         ]
 
         if add_special_tokens:
-            ids = (
-                [self.vocab[self.BOS]]
-                + ids
-                + [self.vocab[self.EOS]]
-            )
+            ids = [self.vocab[self.BOS]] + ids + [self.vocab[self.EOS]]
 
         return ids
 
@@ -87,23 +90,26 @@ class NexaMindTokenizer:
         tokens = []
 
         for token_id in ids:
-            token = self.reverse_vocab.get(
-                int(token_id),
-                self.UNK
-            )
+            token = self.reverse_vocab.get(int(token_id), self.UNK)
 
             if skip_special_tokens and token in self.special_tokens:
                 continue
 
             tokens.append(token)
 
-        text = " ".join(tokens)
+        text = ""
 
-        return re.sub(
-            r"\s+([.,!?;:।])",
-            r"\1",
-            text
-        )
+        for token in tokens:
+            if (
+                text
+                and unicodedata.category(token[0])[0] in ("L", "N")
+                and unicodedata.category(text[-1])[0] in ("L", "N")
+            ):
+                text += " "
+
+            text += token
+
+        return text
 
     def save(self, path="data/nexamind_vocab.json"):
         path = Path(path)
@@ -112,12 +118,7 @@ class NexaMindTokenizer:
         temporary_path = path.with_suffix(".tmp")
 
         with temporary_path.open("w", encoding="utf-8") as file:
-            json.dump(
-                self.vocab,
-                file,
-                ensure_ascii=False,
-                indent=2
-            )
+            json.dump(self.vocab, file, ensure_ascii=False, indent=2)
 
         temporary_path.replace(path)
         return True
@@ -135,10 +136,7 @@ class NexaMindTokenizer:
             if not isinstance(vocab, dict):
                 return False
 
-            if any(
-                token not in vocab
-                for token in self.special_tokens
-            ):
+            if any(token not in vocab for token in self.special_tokens):
                 return False
 
             ids = list(vocab.values())
@@ -152,8 +150,7 @@ class NexaMindTokenizer:
 
             self.vocab = vocab
             self.reverse_vocab = {
-                index: token
-                for token, index in vocab.items()
+                index: token for token, index in vocab.items()
             }
 
             return True
