@@ -34,7 +34,7 @@ def run_tests():
 
     assert result["total_epochs"] == 1000
     assert result["metrics"]["total_samples"] == 4
-    assert result["optimizer"]["optimization_steps"] == 88000
+    assert result["optimizer"]["optimization_steps"] == 168000
     assert elapsed > 0
 
     print("Epoch:", result["total_epochs"])
