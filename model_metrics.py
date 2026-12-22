@@ -1,4 +1,7 @@
 
+import math
+
+
 class NexaMindModelMetrics:
 
     def __init__(self):
@@ -11,6 +14,9 @@ class NexaMindModelMetrics:
         self.loss_history = []
 
     def record_prediction(self, correct):
+        if not isinstance(correct, bool):
+            raise TypeError("Prediction ফলাফল True অথবা False হতে হবে।")
+
         self.total_samples += 1
 
         if correct:
@@ -19,8 +25,14 @@ class NexaMindModelMetrics:
             self.incorrect_predictions += 1
 
     def record_loss(self, loss):
-        if not isinstance(loss, (int, float)):
+        if (
+            not isinstance(loss, (int, float))
+            or isinstance(loss, bool)
+        ):
             raise TypeError("Loss অবশ্যই সংখ্যা হতে হবে।")
+
+        if not math.isfinite(loss):
+            raise ValueError("Loss অবশ্যই একটি সীমিত সংখ্যা হতে হবে।")
 
         if loss < 0:
             raise ValueError("Loss ঋণাত্মক হতে পারবে না।")
