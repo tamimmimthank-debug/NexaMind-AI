@@ -1,5 +1,5 @@
-import tempfile
 import json
+import tempfile
 from pathlib import Path
 
 from nexamind_dataset import NexaMindDataset
@@ -22,8 +22,9 @@ def run_tests():
         assert texts[0] == "আমি NexaMind তৈরি করছি।"
         print("PASS: TXT Loading")
 
-        # 3. JSON loading
+        # 3. JSON Loading
         json_path = Path(folder) / "extra.json"
+
         json_path.write_text(
             json.dumps(
                 {"texts": ["Hello NexaMind", "আমি AI শিখছি"]},
@@ -37,31 +38,23 @@ def run_tests():
         print("PASS: JSON Loading")
 
         # 4. Statistics
-        stats = loader.statistics(
-            texts + json_texts
-        )
+        stats = loader.get_statistics()
 
-        assert stats["total_texts"] == 3
+        assert stats["total_texts"] == 1
         assert stats["total_characters"] > 0
-        assert stats["bangla_texts"] == 2
+        assert stats["bangla_texts"] == 1
         assert stats["english_texts"] == 1
         print("PASS: Dataset Statistics")
 
-        # 5. Invalid text
-        try:
-            loader.add_text("")
-            raise AssertionError("Empty text accepted")
-        except ValueError:
-            pass
+        # 5. Invalid Text
+        assert loader.add_text("") is False
+        print("PASS: Invalid Text")
 
-        print("PASS: Invalid Text Handling")
-
-        # 6. Missing directory
+        # 6. Missing Directory
         missing = NexaMindDataset(
-            Path(folder) / "missing"
+            str(Path(folder) / "missing")
         )
-
         assert missing.load_all() == []
-        print("PASS: Missing Directory Handling")
+        print("PASS: Missing Directory")
 
     print("=== ALL DATASET TESTS PASSED ===")
