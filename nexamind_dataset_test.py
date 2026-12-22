@@ -12,11 +12,11 @@ def run_tests():
 
         loader = NexaMindDataset(folder)
 
-        # 1. Add text
+        # 1. Add Text
         assert loader.add_text("আমি NexaMind তৈরি করছি।")
         print("PASS: Add Text")
 
-        # 2. Load TXT
+        # 2. TXT Loading
         texts = loader.load_all()
         assert len(texts) == 1
         assert texts[0] == "আমি NexaMind তৈরি করছি।"
@@ -24,7 +24,6 @@ def run_tests():
 
         # 3. JSON Loading
         json_path = Path(folder) / "extra.json"
-
         json_path.write_text(
             json.dumps(
                 {"texts": ["Hello NexaMind", "আমি AI শিখছি"]},
@@ -38,17 +37,21 @@ def run_tests():
         print("PASS: JSON Loading")
 
         # 4. Statistics
-        stats = loader.get_statistics()
+        all_texts = texts + json_texts
+        stats = loader.statistics(all_texts)
 
-        assert stats["total_texts"] == 1
+        assert stats["total_texts"] == 3
         assert stats["total_characters"] > 0
-        assert stats["bangla_texts"] == 1
+        assert stats["bangla_texts"] == 2
         assert stats["english_texts"] == 1
         print("PASS: Dataset Statistics")
 
         # 5. Invalid Text
-        assert loader.add_text("") is False
-        print("PASS: Invalid Text")
+        try:
+            loader.add_text("")
+            assert False
+        except ValueError:
+            print("PASS: Invalid Text")
 
         # 6. Missing Directory
         missing = NexaMindDataset(
