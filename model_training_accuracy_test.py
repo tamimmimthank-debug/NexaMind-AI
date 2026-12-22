@@ -8,9 +8,10 @@ from model_trainer import NexaMindModelTrainer
 def run_tests():
     print("=== NexaMind Training Accuracy Test ===")
 
-    model = NexaMindNeuralNetwork(2, 4, 2, seed=42)
-    optimizer = NexaMindSGDOptimizer(learning_rate=1.0)
-    backpropagation = NexaMindBackpropagation(learning_rate=0.1)
+    model = NexaMindNeuralNetwork(2, 8, 2)
+
+    optimizer = NexaMindSGDOptimizer(learning_rate=0.5)
+    backpropagation = NexaMindBackpropagation(learning_rate=0.01)
 
     trainer = NexaMindModelTrainer(
         model,
@@ -25,20 +26,24 @@ def run_tests():
         {"inputs": [1, 1], "targets": [1, 0]}
     ]
 
+    initial = trainer.evaluate(dataset)
+    print("Initial Accuracy:",
+          initial["metrics"]["accuracy_percent"], "%")
+
     result = trainer.train(
         dataset,
         epochs=10000,
         early_stopping=False
     )
 
-    accuracy = result["metrics"]["accuracy_percent"]
+    final_accuracy = result["metrics"]["accuracy_percent"]
 
     print("Training Epochs:", result["total_epochs"])
     print("Correct Predictions:", result["metrics"]["correct"])
-    print("Training Accuracy:", accuracy, "%")
+    print("Training Accuracy:", final_accuracy, "%")
     print("Final Loss:", result["final_loss"])
 
-    assert accuracy >= 75
+    assert final_accuracy >= 75, "Accuracy target not reached"
 
     print("\nPASS: Training Accuracy Test")
 
