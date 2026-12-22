@@ -1,34 +1,49 @@
 
-import os
 import tempfile
+from pathlib import Path
 
-from neural_network import NexaMindNeuralNetwork
+from model_manager import NexaMindModelManager
 
 
 def run_tests():
-    print("=== NexaMind Model Save Load Test ===")
+    print("=== NexaMind Save Load Test ===")
 
-    model = NexaMindNeuralNetwork(2, 4, 2, seed=42)
-
-    test_inputs = [0.5, 0.8]
-    original_prediction = model.predict(test_inputs)
+    manager = NexaMindModelManager()
 
     with tempfile.TemporaryDirectory() as folder:
-        file_path = os.path.join(folder, "nexamind_model.json")
+        manager.model_path = str(
+            Path(folder) / "nexamind_model.json"
+        )
 
-        model.save(file_path)
-        assert os.path.exists(file_path)
+        model = manager.create_model(
+            input_size=2,
+            hidden_size=4,
+            output_size=2
+        )
+
+        inputs = [0.5, 0.8]
+        original_prediction = model.predict(inputs)
+
+        assert manager.save() is True
         print("PASS: Model Save")
 
-        loaded_model = NexaMindNeuralNetwork.load(file_path)
+        manager.model = None
+
+        assert manager.load() is True
         print("PASS: Model Load")
 
-        loaded_prediction = loaded_model.predict(test_inputs)
+        loaded_model = manager.get_model()
+        loaded_prediction = loaded_model.predict(inputs)
 
         assert original_prediction == loaded_prediction
         print("PASS: Prediction Match")
 
-        assert loaded_model.get_architecture() == model.get_architecture()
+        assert loaded_model.get_architecture() == {
+            "input_size": 2,
+            "hidden_size": 4,
+            "output_size": 2,
+            "layers": 3
+        }
         print("PASS: Architecture Match")
 
     print("\nসব Save Load Test সফল হয়েছে!")
