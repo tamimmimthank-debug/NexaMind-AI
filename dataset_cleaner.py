@@ -1,6 +1,7 @@
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 
@@ -15,10 +16,11 @@ class NexaMindDatasetCleaner:
         if not isinstance(text, str):
             return ""
 
-        text = text.strip().lower()
+        text = unicodedata.normalize("NFC", text)
+        text = text.strip()
         text = re.sub(r"\s+", " ", text)
 
-        return text
+        return text.casefold()
 
     def is_valid_sample(self, sample):
         if not isinstance(sample, dict):
@@ -36,6 +38,9 @@ class NexaMindDatasetCleaner:
         if not prompt.strip() or not response.strip():
             return False
 
+        if not self.normalize(prompt) or not self.normalize(response):
+            return False
+
         return True
 
     def clean_samples(self, samples):
@@ -47,14 +52,32 @@ class NexaMindDatasetCleaner:
         self.duplicate_count = 0
         self.rejected_count = 0
 
+        if not isinstance(samples, list):
+            self.rejected_count = 1
+
+            return {
+                "cleaned": [],
+                "rejected": [samples],
+                "statistics": self.get_statistics()
+            }
+
         for sample in samples:
+
             if not self.is_valid_sample(sample):
                 rejected.append(sample)
                 self.rejected_count += 1
                 continue
 
-            prompt = sample["prompt"].strip()
-            response = sample["response"].strip()
+            prompt = unicodedata.normalize(
+                "NFC", sample["prompt"]
+            ).strip()
+
+            response = unicodedata.normalize(
+                "NFC", sample["response"]
+            ).strip()
+
+            prompt = re.sub(r"\s+", " ", prompt)
+            response = re.sub(r"\s+", " ", response)
 
             key = (
                 self.normalize(prompt),
@@ -88,13 +111,17 @@ class NexaMindDatasetCleaner:
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(path, "w", encoding="utf-8") as file:
+        temporary_path = path.with_suffix(path.suffix + ".tmp")
+
+        with open(temporary_path, "w", encoding="utf-8") as file:
             json.dump(
                 samples,
                 file,
                 ensure_ascii=False,
                 indent=2
             )
+
+        temporary_path.replace(path)
 
         return str(path)
 
@@ -104,8 +131,11 @@ class NexaMindDatasetCleaner:
         if not path.exists():
             return []
 
-        with open(path, "r", encoding="utf-8") as file:
-            data = json.load(file)
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                data = json.load(file)
+        except (json.JSONDecodeError, OSError):
+            return []
 
         return data if isinstance(data, list) else []
 
