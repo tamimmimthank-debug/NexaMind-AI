@@ -6,7 +6,7 @@ from model_manager import NexaMindModelManager
 
 
 def run_tests():
-    print("=== NexaMind Save Load Test ===")
+    print("=== NexaMind Model Save Load Test ===")
 
     manager = NexaMindModelManager()
 
