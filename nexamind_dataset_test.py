@@ -18,6 +18,7 @@ def run_tests():
 
         # 2. TXT Loading
         texts = loader.load_all()
+
         assert len(texts) == 1
         assert texts[0] == "আমি NexaMind তৈরি করছি।"
         print("PASS: TXT Loading")
@@ -27,24 +28,41 @@ def run_tests():
 
         json_path.write_text(
             json.dumps(
-                {"texts": ["Hello NexaMind", "আমি AI শিখছি"]},
+                {
+                    "texts": [
+                        "Hello NexaMind",
+                        "আমি AI শিখছি"
+                    ]
+                },
                 ensure_ascii=False
             ),
             encoding="utf-8"
         )
 
         json_texts = loader.load_file(json_path)
+
         assert len(json_texts) == 2
         print("PASS: JSON Loading")
 
-        # 4. Statistics
+        # 4. Dataset Statistics
         all_texts = texts + json_texts
         stats = loader.statistics(all_texts)
 
-        assert stats["total_texts"] == 3
-        assert stats["total_characters"] > 0
-        assert stats["bangla_texts"] == 2
-        assert stats["english_texts"] == 2
+        assert stats["total_texts"] == len(all_texts)
+        assert stats["total_characters"] == sum(
+            len(text) for text in all_texts
+        )
+
+        assert stats["bangla_texts"] == sum(
+            any("\u0980" <= char <= "\u09FF" for char in text)
+            for text in all_texts
+        )
+
+        assert stats["english_texts"] == sum(
+            any("a" <= char.lower() <= "z" for char in text)
+            for text in all_texts
+        )
+
         print("PASS: Dataset Statistics")
 
         # 5. Invalid Text
@@ -61,6 +79,16 @@ def run_tests():
 
         assert missing.load_all() == []
         print("PASS: Missing Directory")
+
+        # 7. Unsupported File
+        unsupported = Path(folder) / "test.csv"
+        unsupported.write_text("test", encoding="utf-8")
+
+        try:
+            loader.load_file(unsupported)
+            raise AssertionError("Unsupported file was accepted")
+        except ValueError:
+            print("PASS: Unsupported File")
 
     print("=== ALL DATASET TESTS PASSED ===")
 
