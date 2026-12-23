@@ -14,10 +14,12 @@ class NexaMindTokenizer:
         self.special_tokens = [
             self.PAD, self.UNK, self.BOS, self.EOS
         ]
+
         self.vocab = {
             token: index
             for index, token in enumerate(self.special_tokens)
         }
+
         self.reverse_vocab = {
             index: token for token, index in self.vocab.items()
         }
@@ -98,16 +100,34 @@ class NexaMindTokenizer:
             tokens.append(token)
 
         text = ""
+        previous_token = None
 
         for token in tokens:
-            if (
-                text
-                and unicodedata.category(token[0])[0] in ("L", "N")
-                and unicodedata.category(text[-1])[0] in ("L", "N")
-            ):
-                text += " "
+            if not token:
+                continue
+
+            category = unicodedata.category(token[0])
+
+            is_word = (
+                category[0] in ("L", "N", "M")
+                or token[0] == "_"
+            )
+
+            if text and is_word:
+                if previous_token:
+                    previous_category = unicodedata.category(
+                        previous_token[-1]
+                    )
+
+                    if previous_category[0] in ("L", "N", "M"):
+                        text += " "
+                    elif previous_category in ("Ps", "Pi"):
+                        pass
+                    else:
+                        text += " "
 
             text += token
+            previous_token = token
 
         return text
 
