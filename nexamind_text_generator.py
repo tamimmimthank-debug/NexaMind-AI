@@ -1,98 +1,111 @@
 import torch
-import torch.nn.functional as F
+
+from nexamind_language_model import NexaMindLanguageModel
+from tokenizer import NexaMindTokenizer
 
 
 class NexaMindTextGenerator:
 
     def __init__(self, model, tokenizer):
+        if not isinstance(tokenizer, NexaMindTokenizer):
+            raise TypeError("Invalid tokenizer")
+
+        if not isinstance(model, torch.nn.Module):
+            raise TypeError("Invalid model")
+
         self.model = model
         self.tokenizer = tokenizer
 
-        self.device = next(model.parameters()).device
+        self.bos_token_id = 2
+        self.eos_token_id = 3
+        self.pad_token_id = 0
 
-    @torch.no_grad()
     def generate(
         self,
         prompt,
-        max_new_tokens=30,
+        max_new_tokens=50,
         temperature=1.0,
-        top_k=20
+        top_k=None
     ):
-
         if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("Prompt must be a non-empty string")
+            raise ValueError("Prompt cannot be empty")
 
-        if max_new_tokens < 1:
+        if not isinstance(max_new_tokens, int) or max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive")
 
         if temperature <= 0:
             raise ValueError("Temperature must be positive")
 
-        if top_k < 1:
-            raise ValueError("top_k must be positive")
+        if top_k is not None:
+            if not isinstance(top_k, int) or top_k < 1:
+                raise ValueError("top_k must be positive")
 
+        device = next(self.model.parameters()).device
+
+        prompt_ids = self.tokenizer.encode(prompt)
+
+        if not prompt_ids:
+            raise ValueError("Prompt contains no tokens")
+
+        token_ids = [self.bos_token_id] + prompt_ids
+
+        was_training = self.model.training
         self.model.eval()
 
-        input_ids = self.tokenizer.encode(
-            prompt,
-            add_special_tokens=True
-        )
+        try:
+            with torch.no_grad():
 
-        generated = torch.tensor(
-            [input_ids],
-            dtype=torch.long,
-            device=self.device
-        )
+                for _ in range(max_new_tokens):
 
-        for _ in range(max_new_tokens):
+                    input_ids = torch.tensor(
+                        [token_ids],
+                        dtype=torch.long,
+                        device=device
+                    )
 
-            context = generated[
-                :, -self.model.max_seq_len:
-            ]
+                    attention_mask = torch.ones_like(input_ids)
 
-            logits = self.model(context)
+                    output = self.model(
+                        input_ids,
+                        attention_mask=attention_mask
+                    )
 
-            next_token_logits = logits[0, -1, :]
+                    logits = output[:, -1, :].squeeze(0)
 
-            next_token_logits = (
-                next_token_logits / temperature
-            )
+                    logits = logits / temperature
 
-            k = min(top_k, next_token_logits.numel())
+                    # Prevent generating padding and BOS tokens.
+                    logits[self.pad_token_id] = float("-inf")
+                    logits[self.bos_token_id] = float("-inf")
 
-            values, indices = torch.topk(
-                next_token_logits,
-                k=k
-            )
+                    if top_k is not None:
+                        k = min(top_k, logits.numel())
 
-            filtered_logits = torch.full_like(
-                next_token_logits,
-                float("-inf")
-            )
+                        values, _ = torch.topk(logits, k)
 
-            filtered_logits[indices] = values
+                        threshold = values[-1]
 
-            probabilities = F.softmax(
-                filtered_logits,
-                dim=-1
-            )
+                        logits[logits < threshold] = float("-inf")
 
-            next_token = torch.multinomial(
-                probabilities,
-                num_samples=1
-            ).view(1, 1)
+                    probabilities = torch.softmax(logits, dim=-1)
 
-            generated = torch.cat(
-                [generated, next_token],
-                dim=1
-            )
+                    if not torch.isfinite(probabilities).all():
+                        raise RuntimeError("Invalid generation probabilities")
 
-            if next_token.item() == self.tokenizer.vocab[
-                self.tokenizer.EOS
-            ]:
-                break
+                    next_token = torch.multinomial(
+                        probabilities,
+                        num_samples=1
+                    ).item()
+
+                    if next_token == self.eos_token_id:
+                        break
+
+                    token_ids.append(next_token)
+
+        finally:
+            self.model.train(was_training)
 
         return self.tokenizer.decode(
-            generated[0].tolist(),
+            token_ids,
             skip_special_tokens=True
         )
