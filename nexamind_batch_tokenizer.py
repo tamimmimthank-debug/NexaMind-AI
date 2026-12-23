@@ -32,8 +32,17 @@ class NexaMindBatchTokenizer:
         if not all(isinstance(text, str) for text in texts):
             raise TypeError("Every item must be a string")
 
+        if not isinstance(add_special_tokens, bool):
+            raise TypeError("add_special_tokens must be boolean")
+
+        if not isinstance(padding, bool):
+            raise TypeError("padding must be boolean")
+
+        if not isinstance(truncation, bool):
+            raise TypeError("truncation must be boolean")
+
         if max_length is not None:
-            if not isinstance(max_length, int) or max_length <= 0:
+            if not isinstance(max_length, int) or isinstance(max_length, bool) or max_length <= 0:
                 raise ValueError("max_length must be a positive integer")
 
         encoded = [
@@ -45,11 +54,15 @@ class NexaMindBatchTokenizer:
         ]
 
         if max_length is not None and truncation:
-            for i in range(len(encoded)):
-                encoded[i] = encoded[i][:max_length]
+            for i, ids in enumerate(encoded):
+                if len(ids) > max_length:
+                    ids = ids[:max_length]
 
-                if add_special_tokens and encoded[i]:
-                    encoded[i][-1] = self.tokenizer.eos_token_id
+                    if add_special_tokens:
+                        eos_id = self.tokenizer.vocab["<EOS>"]
+                        ids[-1] = eos_id
+
+                    encoded[i] = ids
 
         if padding:
             target_length = (
