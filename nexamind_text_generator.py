@@ -1,5 +1,4 @@
 import torch
-
 from nexamind_tokenizer import NexaMindTokenizer
 
 
@@ -35,35 +34,34 @@ class NexaMindTextGenerator:
         if temperature <= 0:
             raise ValueError("Temperature must be positive")
 
-        if top_k is not None:
-            if not isinstance(top_k, int) or top_k < 1:
-                raise ValueError("top_k must be positive")
+        if top_k is not None and (
+            not isinstance(top_k, int) or top_k < 1
+        ):
+            raise ValueError("top_k must be positive")
 
         device = next(self.model.parameters()).device
+
         prompt_ids = self.tokenizer.encode(prompt)
 
         if not prompt_ids:
             raise ValueError("Prompt contains no tokens")
 
         token_ids = [self.bos_token_id] + prompt_ids
+
         was_training = self.model.training
         self.model.eval()
 
         try:
             with torch.no_grad():
                 for _ in range(max_new_tokens):
+
                     input_ids = torch.tensor(
                         [token_ids],
                         dtype=torch.long,
                         device=device
                     )
 
-                    attention_mask = torch.ones_like(input_ids)
-
-                    output = self.model(
-                        input_ids,
-                        attention_mask=attention_mask
-                    )
+                    output = self.model(input_ids)
 
                     logits = output[:, -1, :].squeeze(0)
                     logits = logits / temperature
@@ -79,7 +77,9 @@ class NexaMindTextGenerator:
                     probabilities = torch.softmax(logits, dim=-1)
 
                     if not torch.isfinite(probabilities).all():
-                        raise RuntimeError("Invalid generation probabilities")
+                        raise RuntimeError(
+                            "Invalid generation probabilities"
+                        )
 
                     next_token = torch.multinomial(
                         probabilities, 1
