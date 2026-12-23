@@ -1,7 +1,6 @@
 import torch
 
-from nexamind_language_model import NexaMindLanguageModel
-from tokenizer import NexaMindTokenizer
+from nexamind_tokenizer import NexaMindTokenizer
 
 
 class NexaMindTextGenerator:
@@ -41,22 +40,18 @@ class NexaMindTextGenerator:
                 raise ValueError("top_k must be positive")
 
         device = next(self.model.parameters()).device
-
         prompt_ids = self.tokenizer.encode(prompt)
 
         if not prompt_ids:
             raise ValueError("Prompt contains no tokens")
 
         token_ids = [self.bos_token_id] + prompt_ids
-
         was_training = self.model.training
         self.model.eval()
 
         try:
             with torch.no_grad():
-
                 for _ in range(max_new_tokens):
-
                     input_ids = torch.tensor(
                         [token_ids],
                         dtype=torch.long,
@@ -71,21 +66,15 @@ class NexaMindTextGenerator:
                     )
 
                     logits = output[:, -1, :].squeeze(0)
-
                     logits = logits / temperature
 
-                    # Prevent generating padding and BOS tokens.
                     logits[self.pad_token_id] = float("-inf")
                     logits[self.bos_token_id] = float("-inf")
 
                     if top_k is not None:
                         k = min(top_k, logits.numel())
-
                         values, _ = torch.topk(logits, k)
-
-                        threshold = values[-1]
-
-                        logits[logits < threshold] = float("-inf")
+                        logits[logits < values[-1]] = float("-inf")
 
                     probabilities = torch.softmax(logits, dim=-1)
 
@@ -93,8 +82,7 @@ class NexaMindTextGenerator:
                         raise RuntimeError("Invalid generation probabilities")
 
                     next_token = torch.multinomial(
-                        probabilities,
-                        num_samples=1
+                        probabilities, 1
                     ).item()
 
                     if next_token == self.eos_token_id:
