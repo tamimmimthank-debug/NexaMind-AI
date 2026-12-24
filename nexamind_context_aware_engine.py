@@ -28,7 +28,29 @@ class NexaMindContextAwareEngine:
             limit=self.max_context_messages
         )
 
-        resolved_message = result["resolved_message"]
+        if result["is_follow_up"]:
+            resolved_message = result["resolved_message"]
+        else:
+            context = self.followup.get_previous_context(
+                self.max_context_messages
+            )
+
+            previous_messages = [
+                item["message"]
+                for item in context
+                if item.get("role") == "user"
+                and item.get("message")
+            ]
+
+            if previous_messages:
+                resolved_message = (
+                    "Previous conversation:\n"
+                    + "\n".join(previous_messages[-3:])
+                    + "\nCurrent message:\n"
+                    + message.strip()
+                )
+            else:
+                resolved_message = message.strip()
 
         return self.engine.process(resolved_message)
 
