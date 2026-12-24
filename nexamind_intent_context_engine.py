@@ -1,22 +1,26 @@
+import re
+
+
 class NexaMindIntentContextEngine:
     INTENT_PATTERNS = {
         "greeting": [
             "হ্যালো", "হাই", "আসসালামু আলাইকুম",
             "সালাম", "কেমন আছ"
         ],
-        "question": [
-            "কী", "কি", "কেন", "কখন", "কোথায়",
-            "কোথায়", "কে", "কিভাবে", "কীভাবে"
-        ],
         "request": [
             "দাও", "বল", "বলো", "করো",
-            "দেখাও", "ব্যাখ্যা করো"
+            "দেখাও", "ব্যাখ্যা করো",
+            "সাহায্য করো"
         ],
         "gratitude": [
             "ধন্যবাদ", "অনেক ধন্যবাদ", "থ্যাংকস"
         ],
         "goodbye": [
             "বিদায়", "আল্লাহ হাফেজ", "আবার দেখা হবে"
+        ],
+        "question": [
+            "কী", "কি", "কেন", "কখন", "কোথায়",
+            "কোথায়", "কে", "কিভাবে", "কীভাবে"
         ]
     }
 
@@ -32,22 +36,37 @@ class NexaMindIntentContextEngine:
 
         text = message.strip().lower()
 
-        for intent, patterns in self.INTENT_PATTERNS.items():
-            for pattern in patterns:
+        words = re.findall(
+            r'[\w]+',
+            text,
+            flags=re.UNICODE
+        )
+
+        for intent in [
+            "greeting",
+            "request",
+            "gratitude",
+            "goodbye"
+        ]:
+            for pattern in self.INTENT_PATTERNS[intent]:
                 if pattern in text:
                     return intent
 
-        if "?" in text or "?" in text:
+        question_words = set(
+            self.INTENT_PATTERNS["question"]
+        )
+
+        if any(word in question_words for word in words):
+            return "question"
+
+        if "?" in text or "？" in text:
             return "question"
 
         return "general"
 
     def get_context(self, limit=5):
         limit = max(1, int(limit))
-
-        return self.context_manager.get_context(
-            limit=limit
-        )
+        return self.context_manager.get_context(limit=limit)
 
     def analyze(self, message, limit=5):
         if not isinstance(message, str) or not message.strip():
