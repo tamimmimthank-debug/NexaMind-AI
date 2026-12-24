@@ -7,20 +7,19 @@ class NexaMindIntentContextEngine:
             "হ্যালো", "হাই", "আসসালামু আলাইকুম",
             "সালাম", "কেমন আছ"
         ],
+        "question": [
+            "কী", "কি", "কেন", "কখন", "কোথায়",
+            "কোথায়", "কে", "কিভাবে", "কীভাবে"
+        ],
         "request": [
             "দাও", "বল", "বলো", "করো",
-            "দেখাও", "ব্যাখ্যা করো",
-            "সাহায্য করো"
+            "দেখাও", "ব্যাখ্যা করো", "সাহায্য করো"
         ],
         "gratitude": [
             "ধন্যবাদ", "অনেক ধন্যবাদ", "থ্যাংকস"
         ],
         "goodbye": [
             "বিদায়", "আল্লাহ হাফেজ", "আবার দেখা হবে"
-        ],
-        "question": [
-            "কী", "কি", "কেন", "কখন", "কোথায়",
-            "কোথায়", "কে", "কিভাবে", "কীভাবে"
         ]
     }
 
@@ -36,31 +35,23 @@ class NexaMindIntentContextEngine:
 
         text = message.strip().lower()
 
-        words = re.findall(
-            r'[\w]+',
-            text,
-            flags=re.UNICODE
-        )
+        if any(p in text for p in self.INTENT_PATTERNS["greeting"]):
+            return "greeting"
 
-        for intent in [
-            "greeting",
-            "request",
-            "gratitude",
-            "goodbye"
-        ]:
-            for pattern in self.INTENT_PATTERNS[intent]:
-                if pattern in text:
-                    return intent
+        words = re.findall(r'[\w]+', text, flags=re.UNICODE)
 
-        question_words = set(
-            self.INTENT_PATTERNS["question"]
-        )
+        question_words = set(self.INTENT_PATTERNS["question"])
 
         if any(word in question_words for word in words):
             return "question"
 
         if "?" in text or "？" in text:
             return "question"
+
+        for intent in ["gratitude", "goodbye", "request"]:
+            for pattern in self.INTENT_PATTERNS[intent]:
+                if pattern in text:
+                    return intent
 
         return "general"
 
