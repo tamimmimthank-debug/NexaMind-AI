@@ -1,6 +1,7 @@
 from nexamind_neural_conversation_engine import (
     NexaMindNeuralConversationEngine
 )
+from nexamind_followup_engine import NexaMindFollowUpEngine
 
 
 class NexaMindContextAwareEngine:
@@ -14,34 +15,22 @@ class NexaMindContextAwareEngine:
         self.engine = neural_engine
         self.max_context_messages = max(1, int(max_context_messages))
 
+        self.followup = NexaMindFollowUpEngine(
+            self.engine.memory.context
+        )
+
     def process(self, message):
         if not isinstance(message, str) or not message.strip():
             return ""
 
-        context = self.engine.memory.context.get_context(
+        result = self.followup.resolve(
+            message,
             limit=self.max_context_messages
         )
 
-        recent_user_messages = [
-            item["message"]
-            for item in context
-            if item.get("role") == "user"
-        ]
+        resolved_message = result["resolved_message"]
 
-        if recent_user_messages:
-            previous_context = "\n".join(
-                recent_user_messages[-3:]
-            )
-            enriched_message = (
-                "Previous conversation:\n"
-                + previous_context
-                + "\nCurrent message:\n"
-                + message.strip()
-            )
-        else:
-            enriched_message = message.strip()
-
-        return self.engine.process(enriched_message)
+        return self.engine.process(resolved_message)
 
     def clear_history(self):
         self.engine.clear_history()
