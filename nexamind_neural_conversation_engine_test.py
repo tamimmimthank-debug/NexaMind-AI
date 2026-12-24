@@ -21,7 +21,7 @@ def run_tests():
         "বাংলাদেশের রাজধানী ঢাকা।"
     ])
 
-    vocab_size = len(tokenizer.token_to_id)
+    vocab_size = len(tokenizer.vocab)
 
     model = NexaMindTransformer(
         vocab_size=vocab_size,
@@ -40,19 +40,18 @@ def run_tests():
         top_k=5
     )
 
-    result = engine.process("")
-    assert isinstance(result, str)
+    assert engine.process("") == "কিছু একটা লিখে পাঠাও।"
     assert engine.message_count() == 0
     print("PASS: Empty Message")
 
     response = engine.process("আমি কে?")
-    assert isinstance(response, str)
-    assert response.strip()
+    assert isinstance(response, str) and response.strip()
     print("PASS: Valid Message")
 
     history = engine.get_history()
     assert len(history) == 2
     assert history[0]["role"] == "user"
+    assert history[1]["role"] == "assistant"
     print("PASS: Conversation History")
 
     assert engine.message_count() == 2
@@ -63,17 +62,15 @@ def run_tests():
     print("PASS: Multiple Messages")
 
     before = [
-        parameter.detach().clone()
-        for parameter in model.parameters()
+        p.detach().clone()
+        for p in model.parameters()
     ]
 
     engine.process("তুমি কী করতে পারো?")
 
-    after = list(model.parameters())
-
     assert all(
         torch.equal(old, new)
-        for old, new in zip(before, after)
+        for old, new in zip(before, model.parameters())
     )
     print("PASS: Model Weights Unchanged")
 
