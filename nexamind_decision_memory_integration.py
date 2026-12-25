@@ -7,13 +7,21 @@ from nexamind_decision_conversation_engine import (
 from nexamind_decision_memory_retrieval_engine import (
     NexaMindDecisionMemoryRetrievalEngine
 )
+from nexamind_decision_learning_engine import (
+    NexaMindDecisionLearningEngine
+)
 
 
 class NexaMindDecisionMemoryIntegration:
-    def __init__(self, memory_path="data/decision_memory.json"):
+    def __init__(
+        self,
+        memory_path="data/decision_memory.json",
+        learning_path="data/decision_learning.json"
+    ):
         self.memory = NexaMindDecisionMemoryEngine(memory_path)
         self.conversation = NexaMindDecisionConversationEngine()
         self.retrieval = NexaMindDecisionMemoryRetrievalEngine()
+        self.learning = NexaMindDecisionLearningEngine(learning_path)
         self.last_memory_saved = False
 
     def process(self, message, evaluated_options=None):
@@ -67,6 +75,34 @@ class NexaMindDecisionMemoryIntegration:
             minimum_score=minimum_score
         )
 
+    def record_feedback(self, decision_id, outcome, lesson):
+        if not isinstance(decision_id, int) or decision_id < 1:
+            return False
+
+        records = self.memory.recall()
+
+        decision_record = next(
+            (
+                item for item in records
+                if item.get("id") == decision_id
+            ),
+            None
+        )
+
+        if decision_record is None:
+            return False
+
+        return self.learning.learn(
+            decision_id=decision_id,
+            question=decision_record.get("question", ""),
+            decision=decision_record.get("decision", ""),
+            outcome=outcome,
+            lesson=lesson
+        )
+
+    def retrieve_lessons(self, keyword=None):
+        return self.learning.recall(keyword)
+
     def get_latest(self):
         return self.memory.get_latest()
 
@@ -75,6 +111,7 @@ class NexaMindDecisionMemoryIntegration:
             "memory": self.memory.get_status(),
             "conversation": self.conversation.get_status(),
             "retrieval": self.retrieval.get_status(),
+            "learning": self.learning.get_status(),
             "last_memory_saved": self.last_memory_saved
         }
 
