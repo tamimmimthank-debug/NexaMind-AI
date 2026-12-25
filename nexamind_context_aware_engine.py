@@ -8,6 +8,9 @@ from nexamind_intent_context_engine import (
 from nexamind_reasoning_engine import (
     NexaMindReasoningEngine
 )
+from nexamind_reasoning_quality_engine import (
+    NexaMindReasoningQualityEngine
+)
 
 
 class NexaMindContextAwareEngine:
@@ -23,20 +26,14 @@ class NexaMindContextAwareEngine:
 
         context_manager = self.engine.memory.context
 
-        self.followup = NexaMindFollowUpEngine(
-            context_manager
-        )
-
-        self.intent_context = NexaMindIntentContextEngine(
-            context_manager
-        )
-
-        self.reasoning = NexaMindReasoningEngine(
-            self.intent_context
-        )
+        self.followup = NexaMindFollowUpEngine(context_manager)
+        self.intent_context = NexaMindIntentContextEngine(context_manager)
+        self.reasoning = NexaMindReasoningEngine(self.intent_context)
+        self.reasoning_quality = NexaMindReasoningQualityEngine()
 
         self.last_analysis = None
         self.last_reasoning = None
+        self.last_quality = None
 
     def analyze_message(self, message):
         self.last_analysis = self.intent_context.analyze(
@@ -46,11 +43,16 @@ class NexaMindContextAwareEngine:
 
         self.last_reasoning = self.reasoning.analyze(message)
 
+        self.last_quality = self.reasoning_quality.evaluate(
+            self.last_reasoning
+        )
+
         return {
             "intent": self.last_analysis["intent"],
             "context": self.last_analysis["context"],
             "has_context": self.last_analysis["has_context"],
-            "reasoning": self.last_reasoning
+            "reasoning": self.last_reasoning,
+            "reasoning_quality": self.last_quality
         }
 
     def process(self, message):
@@ -61,6 +63,7 @@ class NexaMindContextAwareEngine:
 
         intent = analysis["intent"]
         reasoning = analysis["reasoning"]
+        quality = analysis["reasoning_quality"]
 
         result = self.followup.resolve(
             message,
@@ -94,14 +97,15 @@ class NexaMindContextAwareEngine:
             else:
                 resolved_message = message.strip()
 
-        reasoning_type = reasoning["reasoning_type"]
-        reasoning_steps = "\n".join(reasoning["steps"])
-
         enhanced_message = (
             "Reasoning type: "
-            + reasoning_type
+            + reasoning["reasoning_type"]
             + "\nReasoning guidance:\n"
-            + reasoning_steps
+            + "\n".join(reasoning["steps"])
+            + "\nReasoning quality score: "
+            + str(quality["score"])
+            + "\nReasoning validation: "
+            + str(quality["valid"])
             + "\nUser message:\n"
             + resolved_message
         )
@@ -111,6 +115,7 @@ class NexaMindContextAwareEngine:
     def clear_history(self):
         self.last_analysis = None
         self.last_reasoning = None
+        self.last_quality = None
         self.engine.clear_history()
 
     def remember(self, category, information):
