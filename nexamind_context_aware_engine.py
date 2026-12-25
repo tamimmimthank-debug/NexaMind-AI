@@ -16,6 +16,9 @@ from nexamind_decision_quality_engine import (
 from nexamind_decision_language_engine import (
     NexaMindDecisionLanguageEngine
 )
+from nexamind_decision_conversation_engine import (
+    NexaMindDecisionConversationEngine
+)
 
 
 class NexaMindContextAwareEngine:
@@ -39,6 +42,7 @@ class NexaMindContextAwareEngine:
         self.decision = NexaMindDecisionEngine()
         self.decision_quality = NexaMindDecisionQualityEngine()
         self.decision_language = NexaMindDecisionLanguageEngine()
+        self.decision_conversation = NexaMindDecisionConversationEngine()
 
         self.last_analysis = None
         self.last_reasoning = None
@@ -46,6 +50,7 @@ class NexaMindContextAwareEngine:
         self.last_decision = None
         self.last_decision_quality = None
         self.last_decision_language_analysis = None
+        self.last_decision_conversation_result = None
 
     def analyze_message(self, message):
         self.last_analysis = self.intent_context.analyze(
@@ -54,7 +59,6 @@ class NexaMindContextAwareEngine:
         )
 
         self.last_reasoning = self.reasoning.analyze(message)
-
         self.last_quality = self.reasoning_quality.evaluate(
             self.last_reasoning
         )
@@ -84,16 +88,36 @@ class NexaMindContextAwareEngine:
             "decision_quality": self.last_decision_quality
         }
 
+    def process_decision(self, message, evaluated_options=None):
+        result = self.decision_conversation.process(
+            message,
+            evaluated_options
+        )
+
+        self.last_decision_conversation_result = result
+        return result
+
     def process(self, message):
         if not isinstance(message, str) or not message.strip():
             return ""
 
         analysis = self.analyze_message(message)
 
+        if self.decision_conversation.get_status().get(
+            "waiting_for_details", False
+        ):
+            decision_result = self.process_decision(message)
+            return decision_result.get("message", "")
+
+        decision_language = analysis["decision_language"]
+
+        if decision_language.get("requires_decision", False):
+            decision_result = self.process_decision(message)
+            return decision_result.get("message", "")
+
         intent = analysis["intent"]
         reasoning = analysis["reasoning"]
         quality = analysis["reasoning_quality"]
-        decision_language = analysis["decision_language"]
 
         result = self.followup.resolve(
             message,
@@ -127,16 +151,6 @@ class NexaMindContextAwareEngine:
             else:
                 resolved_message = message.strip()
 
-        decision_guidance = ""
-
-        if decision_language.get("requires_decision", False):
-            decision_guidance = (
-                "\nPossible decision request detected.\n"
-                "Help the user understand the available options.\n"
-                "Ask for missing options or information when needed.\n"
-                "Do not invent facts or claim a decision is certain.\n"
-            )
-
         enhanced_message = (
             "Reasoning type: "
             + reasoning["reasoning_type"]
@@ -146,7 +160,6 @@ class NexaMindContextAwareEngine:
             + str(quality["score"])
             + "\nReasoning validation: "
             + str(quality["valid"])
-            + decision_guidance
             + "\nUser message:\n"
             + resolved_message
         )
@@ -160,7 +173,9 @@ class NexaMindContextAwareEngine:
         self.last_decision = None
         self.last_decision_quality = None
         self.last_decision_language_analysis = None
+        self.last_decision_conversation_result = None
 
+        self.decision_conversation.reset()
         self.engine.clear_history()
 
     def remember(self, category, information):
