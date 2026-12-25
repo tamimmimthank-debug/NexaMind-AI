@@ -11,57 +11,60 @@ class NexaMindReasoningQualityEngine:
         self.last_result = None
 
     def evaluate(self, reasoning_result):
-        if not isinstance(reasoning_result, dict):
-            return {
-                "valid": False,
-                "score": 0,
-                "issues": ["Invalid reasoning result"]
-            }
-
         issues = []
 
-        for field in self.REQUIRED_FIELDS:
-            if field not in reasoning_result:
-                issues.append("Missing field: " + field)
-
-        if issues:
-            result = {
-                "valid": False,
-                "score": 0,
-                "issues": issues
-            }
+        if not isinstance(reasoning_result, dict):
+            issues.append("Invalid reasoning result")
         else:
-            steps = reasoning_result.get("steps")
+            for field in self.REQUIRED_FIELDS:
+                if field not in reasoning_result:
+                    issues.append("Missing field: " + field)
 
-            if not reasoning_result.get("success"):
-                issues.append("Reasoning was not successful")
+            if not issues:
+                if not reasoning_result.get("success"):
+                    issues.append("Reasoning was not successful")
 
-            if not isinstance(steps, list) or not steps:
-                issues.append("Reasoning steps are missing")
+                steps = reasoning_result.get("steps")
 
-            if not reasoning_result.get("reasoning_type"):
-                issues.append("Reasoning type is missing")
+                if not isinstance(steps, list) or not steps:
+                    issues.append("Reasoning steps are missing")
 
-            score = 100
+                if not reasoning_result.get("reasoning_type"):
+                    issues.append("Reasoning type is missing")
 
-            if "Reasoning steps are missing" in issues:
-                score -= 40
+        score = 100
 
-            if "Reasoning type is missing" in issues:
-                score -= 30
+        if "Reasoning steps are missing" in issues:
+            score -= 40
 
-            if "Reasoning was not successful" in issues:
-                score -= 30
+        if "Reasoning type is missing" in issues:
+            score -= 30
 
-            result = {
-                "valid": len(issues) == 0,
-                "score": max(0, score),
-                "issues": issues,
-                "step_count": len(steps) if isinstance(steps, list) else 0,
-                "reasoning_type": reasoning_result.get(
-                    "reasoning_type", "unknown"
-                )
-            }
+        if "Reasoning was not successful" in issues:
+            score -= 30
+
+        if "Invalid reasoning result" in issues:
+            score = 0
+
+        if any(issue.startswith("Missing field:") for issue in issues):
+            score = 0
+
+        result = {
+            "valid": len(issues) == 0,
+            "score": max(0, score),
+            "issues": issues,
+            "step_count": (
+                len(reasoning_result["steps"])
+                if isinstance(reasoning_result, dict)
+                and isinstance(reasoning_result.get("steps"), list)
+                else 0
+            ),
+            "reasoning_type": (
+                reasoning_result.get("reasoning_type", "unknown")
+                if isinstance(reasoning_result, dict)
+                else "unknown"
+            )
+        }
 
         self.total_evaluations += 1
 
@@ -69,7 +72,6 @@ class NexaMindReasoningQualityEngine:
             self.passed_evaluations += 1
 
         self.last_result = result
-
         return result
 
     def get_status(self):
