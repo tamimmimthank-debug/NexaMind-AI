@@ -13,6 +13,9 @@ from nexamind_decision_learning_engine import (
 from nexamind_decision_pattern_learning_engine import (
     NexaMindDecisionPatternLearningEngine
 )
+from nexamind_decision_pattern_prediction_engine import (
+    NexaMindDecisionPatternPredictionEngine
+)
 
 
 class NexaMindDecisionMemoryIntegration:
@@ -26,6 +29,7 @@ class NexaMindDecisionMemoryIntegration:
         self.retrieval = NexaMindDecisionMemoryRetrievalEngine()
         self.learning = NexaMindDecisionLearningEngine(learning_path)
         self.patterns = NexaMindDecisionPatternLearningEngine()
+        self.predictor = NexaMindDecisionPatternPredictionEngine()
         self.last_memory_saved = False
 
     def process(self, message, evaluated_options=None):
@@ -113,6 +117,18 @@ class NexaMindDecisionMemoryIntegration:
             minimum_frequency
         )
 
+    def predict_outcome(self, query, minimum_frequency=2):
+        learned_patterns = self.patterns.analyze(
+            self.learning.recall(),
+            minimum_frequency
+        )
+
+        return self.predictor.predict(
+            query,
+            learned_patterns,
+            minimum_frequency
+        )
+
     def get_latest(self):
         return self.memory.get_latest()
 
@@ -123,6 +139,7 @@ class NexaMindDecisionMemoryIntegration:
             "retrieval": self.retrieval.get_status(),
             "learning": self.learning.get_status(),
             "patterns": self.patterns.get_status(),
+            "prediction": self.predictor.get_status(),
             "last_memory_saved": self.last_memory_saved
         }
 
@@ -130,5 +147,6 @@ class NexaMindDecisionMemoryIntegration:
         self.conversation.reset()
         self.retrieval.reset_search_state()
         self.patterns.reset()
+        self.predictor.reset()
         self.last_memory_saved = False
         return True
