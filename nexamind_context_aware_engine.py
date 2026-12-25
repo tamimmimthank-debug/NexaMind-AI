@@ -5,15 +5,16 @@ from nexamind_followup_engine import NexaMindFollowUpEngine
 from nexamind_intent_context_engine import (
     NexaMindIntentContextEngine
 )
-from nexamind_reasoning_engine import (
-    NexaMindReasoningEngine
-)
+from nexamind_reasoning_engine import NexaMindReasoningEngine
 from nexamind_reasoning_quality_engine import (
     NexaMindReasoningQualityEngine
 )
 from nexamind_decision_engine import NexaMindDecisionEngine
 from nexamind_decision_quality_engine import (
     NexaMindDecisionQualityEngine
+)
+from nexamind_decision_language_engine import (
+    NexaMindDecisionLanguageEngine
 )
 
 
@@ -37,12 +38,14 @@ class NexaMindContextAwareEngine:
 
         self.decision = NexaMindDecisionEngine()
         self.decision_quality = NexaMindDecisionQualityEngine()
+        self.decision_language = NexaMindDecisionLanguageEngine()
 
         self.last_analysis = None
         self.last_reasoning = None
         self.last_quality = None
         self.last_decision = None
         self.last_decision_quality = None
+        self.last_decision_language_analysis = None
 
     def analyze_message(self, message):
         self.last_analysis = self.intent_context.analyze(
@@ -56,12 +59,17 @@ class NexaMindContextAwareEngine:
             self.last_reasoning
         )
 
+        self.last_decision_language_analysis = (
+            self.decision_language.analyze(message)
+        )
+
         return {
             "intent": self.last_analysis["intent"],
             "context": self.last_analysis["context"],
             "has_context": self.last_analysis["has_context"],
             "reasoning": self.last_reasoning,
-            "reasoning_quality": self.last_quality
+            "reasoning_quality": self.last_quality,
+            "decision_language": self.last_decision_language_analysis
         }
 
     def evaluate_decision(self, options):
@@ -85,6 +93,7 @@ class NexaMindContextAwareEngine:
         intent = analysis["intent"]
         reasoning = analysis["reasoning"]
         quality = analysis["reasoning_quality"]
+        decision_language = analysis["decision_language"]
 
         result = self.followup.resolve(
             message,
@@ -118,6 +127,16 @@ class NexaMindContextAwareEngine:
             else:
                 resolved_message = message.strip()
 
+        decision_guidance = ""
+
+        if decision_language.get("requires_decision", False):
+            decision_guidance = (
+                "\nPossible decision request detected.\n"
+                "Help the user understand the available options.\n"
+                "Ask for missing options or information when needed.\n"
+                "Do not invent facts or claim a decision is certain.\n"
+            )
+
         enhanced_message = (
             "Reasoning type: "
             + reasoning["reasoning_type"]
@@ -127,6 +146,7 @@ class NexaMindContextAwareEngine:
             + str(quality["score"])
             + "\nReasoning validation: "
             + str(quality["valid"])
+            + decision_guidance
             + "\nUser message:\n"
             + resolved_message
         )
@@ -139,6 +159,7 @@ class NexaMindContextAwareEngine:
         self.last_quality = None
         self.last_decision = None
         self.last_decision_quality = None
+        self.last_decision_language_analysis = None
 
         self.engine.clear_history()
 
