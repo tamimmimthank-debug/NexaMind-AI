@@ -112,6 +112,59 @@ class NexaMindDecisionMemoryIntegration:
             lesson=lesson
         )
 
+    def record_outcome(self, decision_id, outcome, lesson):
+        if not isinstance(decision_id, int) or decision_id < 1:
+            return {
+                "success": False,
+                "reason": "invalid_decision_id"
+            }
+
+        records = self.memory.recall()
+
+        decision_record = next(
+            (
+                item for item in records
+                if item.get("id") == decision_id
+            ),
+            None
+        )
+
+        if decision_record is None:
+            return {
+                "success": False,
+                "reason": "decision_not_found"
+            }
+
+        question = decision_record.get("question", "")
+
+        prediction = self.predict_outcome(question)
+
+        feedback_saved = self.record_feedback(
+            decision_id,
+            outcome,
+            lesson
+        )
+
+        if not feedback_saved:
+            return {
+                "success": False,
+                "reason": "feedback_save_failed",
+                "prediction": prediction
+            }
+
+        evaluation = self.evaluate_prediction(
+            prediction,
+            outcome
+        )
+
+        return {
+            "success": True,
+            "decision_id": decision_id,
+            "feedback_saved": True,
+            "prediction": prediction,
+            "evaluation": evaluation
+        }
+
     def retrieve_lessons(self, keyword=None):
         return self.learning.recall(keyword)
 
