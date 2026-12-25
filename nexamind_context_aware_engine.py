@@ -93,9 +93,24 @@ class NexaMindContextAwareEngine:
             message,
             evaluated_options
         )
-
         self.last_decision_conversation_result = result
         return result
+
+    def _looks_like_option_comparison(self, message):
+        text = message.lower()
+
+        separators = (
+            " নাকি ",
+            " অথবা ",
+            " বা ",
+            " নাকি",
+            " কিংবা ",
+            " or ",
+            " versus ",
+            " vs "
+        )
+
+        return any(separator in text for separator in separators)
 
     def process(self, message):
         if not isinstance(message, str) or not message.strip():
@@ -103,15 +118,18 @@ class NexaMindContextAwareEngine:
 
         analysis = self.analyze_message(message)
 
-        if self.decision_conversation.get_status().get(
+        waiting = self.decision_conversation.get_status().get(
             "waiting_for_details", False
-        ):
-            decision_result = self.process_decision(message)
-            return decision_result.get("message", "")
+        )
 
-        decision_language = analysis["decision_language"]
+        is_decision_request = (
+            analysis["decision_language"].get(
+                "requires_decision", False
+            )
+            or self._looks_like_option_comparison(message)
+        )
 
-        if decision_language.get("requires_decision", False):
+        if waiting or is_decision_request:
             decision_result = self.process_decision(message)
             return decision_result.get("message", "")
 
