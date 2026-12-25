@@ -5,6 +5,9 @@ from nexamind_followup_engine import NexaMindFollowUpEngine
 from nexamind_intent_context_engine import (
     NexaMindIntentContextEngine
 )
+from nexamind_reasoning_engine import (
+    NexaMindReasoningEngine
+)
 
 
 class NexaMindContextAwareEngine:
@@ -28,21 +31,36 @@ class NexaMindContextAwareEngine:
             context_manager
         )
 
+        self.reasoning = NexaMindReasoningEngine(
+            self.intent_context
+        )
+
         self.last_analysis = None
+        self.last_reasoning = None
 
     def analyze_message(self, message):
         self.last_analysis = self.intent_context.analyze(
             message,
             limit=self.max_context_messages
         )
-        return self.last_analysis
+
+        self.last_reasoning = self.reasoning.analyze(message)
+
+        return {
+            "intent": self.last_analysis["intent"],
+            "context": self.last_analysis["context"],
+            "has_context": self.last_analysis["has_context"],
+            "reasoning": self.last_reasoning
+        }
 
     def process(self, message):
         if not isinstance(message, str) or not message.strip():
             return ""
 
         analysis = self.analyze_message(message)
+
         intent = analysis["intent"]
+        reasoning = analysis["reasoning"]
 
         result = self.followup.resolve(
             message,
@@ -76,10 +94,23 @@ class NexaMindContextAwareEngine:
             else:
                 resolved_message = message.strip()
 
-        return self.engine.process(resolved_message)
+        reasoning_type = reasoning["reasoning_type"]
+        reasoning_steps = "\n".join(reasoning["steps"])
+
+        enhanced_message = (
+            "Reasoning type: "
+            + reasoning_type
+            + "\nReasoning guidance:\n"
+            + reasoning_steps
+            + "\nUser message:\n"
+            + resolved_message
+        )
+
+        return self.engine.process(enhanced_message)
 
     def clear_history(self):
         self.last_analysis = None
+        self.last_reasoning = None
         self.engine.clear_history()
 
     def remember(self, category, information):
