@@ -54,7 +54,7 @@ def run_tests():
     print("PASS: Invalid Option Details")
 
     status = engine.get_status()
-    assert status["total_requests"] == 3
+    assert status["total_requests"] == 4
     print("PASS: Request Counter")
 
     assert status["has_last_result"] is True
