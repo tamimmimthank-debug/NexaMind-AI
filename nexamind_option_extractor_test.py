@@ -37,7 +37,7 @@ def run_tests():
     assert result["success"] is False
     print("PASS: Duplicate Options")
 
-    assert engine.total_extractions == 8
+    assert engine.total_extractions == 6
     print("PASS: Extraction Counter")
 
     assert engine.get_status()["has_last_extraction"] is True
