@@ -11,6 +11,10 @@ from nexamind_reasoning_engine import (
 from nexamind_reasoning_quality_engine import (
     NexaMindReasoningQualityEngine
 )
+from nexamind_decision_engine import NexaMindDecisionEngine
+from nexamind_decision_quality_engine import (
+    NexaMindDecisionQualityEngine
+)
 
 
 class NexaMindContextAwareEngine:
@@ -31,9 +35,14 @@ class NexaMindContextAwareEngine:
         self.reasoning = NexaMindReasoningEngine(self.intent_context)
         self.reasoning_quality = NexaMindReasoningQualityEngine()
 
+        self.decision = NexaMindDecisionEngine()
+        self.decision_quality = NexaMindDecisionQualityEngine()
+
         self.last_analysis = None
         self.last_reasoning = None
         self.last_quality = None
+        self.last_decision = None
+        self.last_decision_quality = None
 
     def analyze_message(self, message):
         self.last_analysis = self.intent_context.analyze(
@@ -53,6 +62,18 @@ class NexaMindContextAwareEngine:
             "has_context": self.last_analysis["has_context"],
             "reasoning": self.last_reasoning,
             "reasoning_quality": self.last_quality
+        }
+
+    def evaluate_decision(self, options):
+        self.last_decision = self.decision.evaluate_options(options)
+
+        self.last_decision_quality = self.decision_quality.evaluate(
+            self.last_decision
+        )
+
+        return {
+            "decision": self.last_decision,
+            "decision_quality": self.last_decision_quality
         }
 
     def process(self, message):
@@ -116,6 +137,9 @@ class NexaMindContextAwareEngine:
         self.last_analysis = None
         self.last_reasoning = None
         self.last_quality = None
+        self.last_decision = None
+        self.last_decision_quality = None
+
         self.engine.clear_history()
 
     def remember(self, category, information):
