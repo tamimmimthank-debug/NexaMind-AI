@@ -4,10 +4,37 @@ from nexamind_neural_conversation_engine import (
 from nexamind_context_aware_engine import (
     NexaMindContextAwareEngine
 )
+from nexamind_tokenizer import NexaMindTokenizer
+from nexamind_transformer import NexaMindTransformer
 
 
 def run_tests():
-    neural = NexaMindNeuralConversationEngine()
+    tokenizer = NexaMindTokenizer()
+    tokenizer.train([
+        "চা নাকি কফি?",
+        "চা ভালো",
+        "কফি বেশি খরচ",
+        "NexaMind integration test",
+        "টেস্ট উত্তর"
+    ])
+
+    model = NexaMindTransformer(
+        vocab_size=len(tokenizer.vocab),
+        d_model=8,
+        nhead=2,
+        num_layers=1,
+        max_seq_len=256,
+        dropout=0.0
+    )
+
+    neural = NexaMindNeuralConversationEngine(
+        model=model,
+        tokenizer=tokenizer
+    )
+
+    # Avoid random model generation during integration tests.
+    neural.process = lambda message: "টেস্ট উত্তর"
+
     engine = NexaMindContextAwareEngine(neural)
 
     result = engine.process("চা নাকি কফি?")
@@ -21,6 +48,7 @@ def run_tests():
 
     result = engine.process("চা ভালো, কফি বেশি খরচ")
     assert isinstance(result, str)
+    assert result.strip()
     print("PASS: Follow-up Handling")
 
     options = [
@@ -36,10 +64,7 @@ def run_tests():
         }
     ]
 
-    decision = engine.process_decision(
-        "তথ্য",
-        options
-    )
+    decision = engine.process_decision("তথ্য", options)
 
     assert decision["success"] is True
     assert decision["ready"] is True
