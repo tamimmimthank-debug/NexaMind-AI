@@ -4,12 +4,16 @@ from nexamind_decision_memory_engine import (
 from nexamind_decision_conversation_engine import (
     NexaMindDecisionConversationEngine
 )
+from nexamind_decision_memory_retrieval_engine import (
+    NexaMindDecisionMemoryRetrievalEngine
+)
 
 
 class NexaMindDecisionMemoryIntegration:
     def __init__(self, memory_path="data/decision_memory.json"):
         self.memory = NexaMindDecisionMemoryEngine(memory_path)
         self.conversation = NexaMindDecisionConversationEngine()
+        self.retrieval = NexaMindDecisionMemoryRetrievalEngine()
         self.last_memory_saved = False
 
     def process(self, message, evaluated_options=None):
@@ -47,7 +51,21 @@ class NexaMindDecisionMemoryIntegration:
         return result
 
     def recall(self, keyword=None):
-        return self.memory.recall(keyword)
+        if keyword is None:
+            return self.memory.recall()
+
+        return self.retrieval.retrieve(
+            keyword,
+            self.memory.recall()
+        )
+
+    def retrieve(self, query, limit=5, minimum_score=None):
+        return self.retrieval.retrieve(
+            query,
+            self.memory.recall(),
+            limit=limit,
+            minimum_score=minimum_score
+        )
 
     def get_latest(self):
         return self.memory.get_latest()
@@ -56,10 +74,12 @@ class NexaMindDecisionMemoryIntegration:
         return {
             "memory": self.memory.get_status(),
             "conversation": self.conversation.get_status(),
+            "retrieval": self.retrieval.get_status(),
             "last_memory_saved": self.last_memory_saved
         }
 
     def reset(self):
         self.conversation.reset()
+        self.retrieval.reset_search_state()
         self.last_memory_saved = False
         return True
