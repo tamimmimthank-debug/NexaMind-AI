@@ -15,7 +15,7 @@ def main():
     options = [
         {
             "name": "Option A",
-            "advantages": ["সহজ", "দ্রুত", "কম খরচ"],
+            "advantages": ["সহজ", "দ্রুত"],
             "disadvantages": ["সীমিত সুবিধা"]
         },
         {
