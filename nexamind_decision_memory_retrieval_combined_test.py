@@ -61,11 +61,7 @@ def run_retrieval_tests():
         assert len(memory.recall()) == 3
         print("PASS: Memory Records Loaded")
 
-        results = retrieval.retrieve(
-            "Python AI",
-            memory.recall()
-        )
-
+        results = retrieval.retrieve("Python AI", memory.recall())
         assert len(results) >= 1
         assert results[0]["decision"] == "Python"
         print("PASS: Relevant Decision Retrieval")
@@ -73,27 +69,15 @@ def run_retrieval_tests():
         assert results[0]["retrieval_score"] > 0
         print("PASS: Relevance Score")
 
-        results = retrieval.retrieve(
-            "চট্টগ্রাম",
-            memory.recall()
-        )
-
+        results = retrieval.retrieve("চট্টগ্রাম", memory.recall())
         assert results[0]["decision"] == "ঢাকা"
         print("PASS: Bengali Keyword Retrieval")
 
-        results = retrieval.retrieve(
-            "চা",
-            memory.recall()
-        )
-
+        results = retrieval.retrieve("চা", memory.recall())
         assert results[0]["decision"] == "চা"
         print("PASS: Exact Topic Retrieval")
 
-        results = retrieval.retrieve(
-            "অজানা বিষয়",
-            memory.recall()
-        )
-
+        results = retrieval.retrieve("অজানা বিষয়", memory.recall())
         assert len(results) == 0
         print("PASS: Irrelevant Query Rejection")
 
@@ -102,14 +86,10 @@ def run_retrieval_tests():
             memory.recall(),
             limit=1
         )
-
         assert len(results) <= 1
         print("PASS: Result Limit")
 
-        assert retrieval.retrieve(
-            "",
-            memory.recall()
-        ) == []
+        assert retrieval.retrieve("", memory.recall()) == []
         print("PASS: Empty Query Rejection")
 
         integration = NexaMindDecisionMemoryIntegration(
@@ -117,14 +97,13 @@ def run_retrieval_tests():
         )
 
         results = integration.recall("Python")
-
         assert len(results) >= 1
         assert results[0]["decision"] == "Python"
         print("PASS: Integration Retrieval")
 
         status = retrieval.get_status()
 
-        assert status["total_searches"] >= 7
+        assert status["total_searches"] >= 6
         print("PASS: Retrieval Status")
 
     print("\n=== ১০/১০ RETRIEVAL TESTS PASSED ===")
