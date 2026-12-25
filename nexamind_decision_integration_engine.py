@@ -8,7 +8,6 @@ class NexaMindDecisionIntegrationEngine:
     def __init__(self):
         self.extractor = NexaMindOptionExtractor()
         self.executor = NexaMindDecisionExecutionEngine()
-
         self.total_requests = 0
         self.last_result = None
 
@@ -38,7 +37,6 @@ class NexaMindDecisionIntegrationEngine:
                 "options": extraction["options"],
                 "message": "Please provide advantages and disadvantages for each option."
             }
-
             self.last_result = result
             return result
 
@@ -62,7 +60,7 @@ class NexaMindDecisionIntegrationEngine:
             }
 
         execution = self.executor.execute(
-            message,
+            "কোনটা ভালো হবে?",
             evaluated_options
         )
 
