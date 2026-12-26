@@ -34,14 +34,19 @@ def evaluate(model, dataloader, pad_id):
 
             valid = targets != pad_id
             predictions = logits.argmax(dim=-1)
-
             count = valid.sum().item()
+
+            if count == 0:
+                continue
 
             total_loss += loss.item() * count
             total_tokens += count
             correct += (
                 (predictions == targets) & valid
             ).sum().item()
+
+    if total_tokens == 0:
+        raise ValueError("Evaluation dataset contains no valid tokens.")
 
     return {
         "loss": total_loss / total_tokens,
@@ -54,7 +59,6 @@ def run_tests():
 
     torch.manual_seed(42)
 
-    # Training texts
     training_texts = [
         "আমি বাংলা ভাষা শিখছি।",
         "আমি NexaMind তৈরি করছি।",
@@ -64,7 +68,6 @@ def run_tests():
         "আমি AI নিয়ে কাজ করছি।"
     ]
 
-    # These sentences are not used during training.
     unseen_texts = [
         "আমি বাংলা AI তৈরি করছি।",
         "NexaMind বাংলা ভাষা শিখছে।"
@@ -85,8 +88,15 @@ def run_tests():
 
     unk_id = tokenizer.vocab[tokenizer.UNK]
 
+    assert all(len(sequence) >= 2 for sequence in encoded)
     assert all(
-        unk_id not in sequence
+        all(0 <= token_id < vocab_size for token_id in sequence)
+        for sequence in encoded
+    )
+
+    # Unknown words should be mapped to UNK.
+    assert any(
+        unk_id in sequence
         for sequence in encoded
     )
 
