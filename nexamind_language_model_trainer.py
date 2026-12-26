@@ -1,3 +1,5 @@
+
+import inspect
 import torch
 import torch.nn as nn
 
@@ -32,6 +34,9 @@ class NexaMindLanguageModelTrainer:
         if not isinstance(pad_token_id, int) or isinstance(pad_token_id, bool):
             raise ValueError("Invalid padding token ID")
 
+        if not hasattr(model, "vocab_size"):
+            raise ValueError("Model must define vocab_size")
+
         if not 0 <= pad_token_id < model.vocab_size:
             raise ValueError("Padding token ID out of range")
 
@@ -59,6 +64,44 @@ class NexaMindLanguageModelTrainer:
         self.history = []
         self.training_steps = 0
 
+        parameters = inspect.signature(
+            self.model.forward
+        ).parameters
+
+        self.uses_transformer_targets = (
+            "targets" in parameters
+        )
+
+    def _get_logits(self, input_ids, attention_mask):
+
+        if self.uses_transformer_targets:
+            output = self.model(input_ids)
+        else:
+            output = self.model(
+                input_ids,
+                attention_mask
+            )
+
+        if isinstance(output, dict):
+            if "logits" not in output:
+                raise ValueError(
+                    "Model output dictionary must contain logits"
+                )
+            output = output["logits"]
+
+        if not torch.is_tensor(output):
+            raise TypeError("Model must return a logits tensor")
+
+        if output.ndim != 3:
+            raise ValueError(
+                "Logits must have shape [batch, sequence, vocab]"
+            )
+
+        if output.shape[-1] != self.model.vocab_size:
+            raise ValueError("Logits vocabulary size mismatch")
+
+        return output
+
     def train_epoch(self):
 
         self.model.train()
@@ -69,20 +112,50 @@ class NexaMindLanguageModelTrainer:
 
         for batch in self.dataloader:
 
+            required_keys = (
+                "input_ids",
+                "target_ids",
+                "attention_mask"
+            )
+
+            if not isinstance(batch, dict):
+                raise TypeError("Each batch must be a dictionary")
+
+            for key in required_keys:
+                if key not in batch:
+                    raise ValueError(
+                        f"Batch is missing required key: {key}"
+                    )
+
             input_ids = batch["input_ids"].to(self.device)
             target_ids = batch["target_ids"].to(self.device)
             attention_mask = batch["attention_mask"].to(self.device)
 
+            if input_ids.shape != target_ids.shape:
+                raise ValueError(
+                    "Input and target shapes must match"
+                )
+
+            if attention_mask.shape != input_ids.shape:
+                raise ValueError(
+                    "Attention mask shape must match input IDs"
+                )
+
             self.optimizer.zero_grad()
 
-            logits = self.model(
+            logits = self._get_logits(
                 input_ids,
                 attention_mask
             )
 
+            if logits.shape[:2] != target_ids.shape:
+                raise ValueError(
+                    "Logits and target sequence shapes do not match"
+                )
+
             loss = self.criterion(
                 logits.reshape(-1, self.model.vocab_size),
-                target_ids.reshape(-1)
+                target_ids.reshape(-1).long()
             )
 
             if not torch.isfinite(loss):
@@ -106,6 +179,9 @@ class NexaMindLanguageModelTrainer:
 
             successful_steps += 1
             self.training_steps += 1
+
+        if successful_steps == 0:
+            raise RuntimeError("DataLoader produced no training batches")
 
         average_loss = (
             total_loss / total_tokens
