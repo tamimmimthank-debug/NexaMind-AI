@@ -1,3 +1,4 @@
+
 import tempfile
 import torch
 
@@ -7,7 +8,7 @@ from nexamind_chat_engine import NexaMindChatEngine
 
 
 def run_tests():
-    print("=== NexaMind Chat Engine Tests ===")
+    print("=== NexaMind Chat Engine Tests ===", flush=True)
 
     torch.manual_seed(42)
 
@@ -32,7 +33,6 @@ def run_tests():
     )
 
     with tempfile.TemporaryDirectory() as folder:
-
         engine = NexaMindChatEngine(
             model,
             tokenizer,
@@ -40,7 +40,6 @@ def run_tests():
             max_history=10
         )
 
-        # 1. First message
         response = engine.ask(
             "আমি কেমন আছি?",
             max_new_tokens=3
@@ -48,41 +47,40 @@ def run_tests():
 
         assert isinstance(response, str)
         assert len(response) > 0
-        print("PASS: Chat Response")
+        print("PASS: Chat Response", flush=True)
 
-        # 2. Conversation history
         history = engine.get_history()
 
         assert len(history) == 2
         assert history[0]["role"] == "user"
         assert history[1]["role"] == "assistant"
-        print("PASS: Conversation History")
+        print("PASS: Conversation History", flush=True)
 
-        # 3. Memory
         assert engine.remember(
             "NexaMind বাংলা শিখছে",
             "project"
         )
-        print("PASS: Conversation Memory")
+        print("PASS: Conversation Memory", flush=True)
 
-        # 4. Second message
         engine.ask("তুমি কী শিখছো?", max_new_tokens=3)
 
         assert len(engine.get_history()) == 4
-        print("PASS: Multiple Messages")
+        print("PASS: Multiple Messages", flush=True)
 
-        # 5. Clear history
         assert engine.clear_history()
         assert len(engine.get_history()) == 0
-        print("PASS: Clear History")
+        print("PASS: Clear History", flush=True)
 
-        # 6. Invalid message
         try:
             engine.ask("")
             raise AssertionError("Empty message accepted")
         except ValueError:
             pass
 
-        print("PASS: Invalid Message Handling")
+        print("PASS: Invalid Message Handling", flush=True)
 
-    print("=== ALL CHAT ENGINE TESTS PASSED ===")
+    print("=== ALL CHAT ENGINE TESTS PASSED ===", flush=True)
+
+
+if __name__ == "__main__":
+    run_tests()
