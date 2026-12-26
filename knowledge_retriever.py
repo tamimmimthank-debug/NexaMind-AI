@@ -1,18 +1,54 @@
-
 import re
 from difflib import SequenceMatcher
 
 
 class NexaMindKnowledgeRetriever:
 
-    def __init__(self, knowledge):
+    def __init__(self, knowledge, semantic_engine=None):
         self.knowledge = knowledge
+        self.semantic_engine = semantic_engine
 
     @staticmethod
     def normalize(text):
-        text = str(text).lower().strip()
+        if not isinstance(text, str):
+            return ""
+
+        text = text.casefold().strip()
         text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+
         return re.sub(r"\s+", " ", text)
+
+    def _get_query_variants(self, query):
+
+        variants = [query]
+
+        if self.semantic_engine is None:
+            return variants
+
+        words = query.split()
+
+        for word in words:
+            try:
+                synonyms = self.semantic_engine.get_synonyms(word)
+            except (AttributeError, TypeError):
+                synonyms = []
+
+            if isinstance(synonyms, list):
+                variants.extend(synonyms)
+
+        try:
+            related = self.semantic_engine.get_related_phrase(query)
+        except (AttributeError, TypeError):
+            related = None
+
+        if isinstance(related, str) and related.strip():
+            variants.append(related)
+
+        return list(dict.fromkeys(
+            self.normalize(item)
+            for item in variants
+            if isinstance(item, str) and item.strip()
+        ))
 
     def search(self, query, minimum_score=0.35, limit=5):
 
@@ -28,12 +64,15 @@ class NexaMindKnowledgeRetriever:
         if limit <= 0:
             return []
 
+        if not 0 <= minimum_score <= 1:
+            return []
+
         query_text = self.normalize(query)
 
         if not query_text:
             return []
 
-        results = []
+        variants = self._get_query_variants(query_text)
 
         try:
             items = self.knowledge.get_all()
@@ -43,7 +82,7 @@ class NexaMindKnowledgeRetriever:
         if not isinstance(items, list):
             return []
 
-        query_words = set(query_text.split())
+        results = []
 
         for item in items:
 
@@ -59,35 +98,43 @@ class NexaMindKnowledgeRetriever:
             if not topic and not information:
                 continue
 
-            topic_score = SequenceMatcher(
-                None, query_text, topic
-            ).ratio()
+            best_score = 0.0
 
-            info_score = SequenceMatcher(
-                None, query_text, information
-            ).ratio()
+            for variant in variants:
 
-            item_words = set(
-                (topic + " " + information).split()
-            )
+                topic_score = SequenceMatcher(
+                    None, variant, topic
+                ).ratio()
 
-            overlap = (
-                len(query_words & item_words)
-                / max(1, len(query_words))
-            )
+                info_score = SequenceMatcher(
+                    None, variant, information
+                ).ratio()
 
-            score = max(
-                topic_score,
-                info_score,
-                overlap
-            )
+                query_words = set(variant.split())
 
-            if score >= minimum_score:
+                item_words = set(
+                    (topic + " " + information).split()
+                )
+
+                overlap = (
+                    len(query_words & item_words)
+                    / max(1, len(query_words))
+                )
+
+                score = max(
+                    topic_score,
+                    info_score,
+                    overlap
+                )
+
+                best_score = max(best_score, score)
+
+            if best_score >= minimum_score:
 
                 results.append({
                     "topic": topic_original,
                     "information": info_original,
-                    "score": round(score, 3),
+                    "score": round(best_score, 3),
                     "source": item.get("source", "unknown")
                 })
 
