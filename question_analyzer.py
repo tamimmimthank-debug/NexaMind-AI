@@ -21,12 +21,7 @@ class NexaMindQuestionAnalyzer:
             }
 
         text = question.strip()
-
-        words = re.findall(
-            r"\w+",
-            text,
-            flags=re.UNICODE
-        )
+        words = text.split()
 
         bangla_chars = len(
             re.findall(r"[\u0980-\u09FF]", text)
@@ -47,7 +42,7 @@ class NexaMindQuestionAnalyzer:
 
         question_tokens = [
             token.strip("।?!,.;:ঃ")
-            for token in text.split()
+            for token in words
         ]
 
         question_type = "general"
@@ -76,11 +71,9 @@ class NexaMindQuestionAnalyzer:
         if not isinstance(question, str):
             return []
 
-        words = re.findall(
-            r"\w+",
-            question.lower(),
-            flags=re.UNICODE
-        )
+        words = question.casefold().split()
+
+        punctuation = "।?!,.;:ঃ"
 
         stop_words = {
             "আমি", "তুমি", "আমার", "তোমার",
@@ -89,7 +82,12 @@ class NexaMindQuestionAnalyzer:
             "a", "an"
         }
 
-        return [
-            word for word in words
-            if word not in stop_words
-        ]
+        keywords = []
+
+        for word in words:
+            word = word.strip(punctuation)
+
+            if word and word not in stop_words:
+                keywords.append(word)
+
+        return keywords
