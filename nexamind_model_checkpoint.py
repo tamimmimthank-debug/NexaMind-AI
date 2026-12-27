@@ -1,3 +1,4 @@
+
 import json
 import os
 import tempfile
@@ -9,8 +10,16 @@ import torch
 class NexaMindModelCheckpoint:
 
     VERSION = 1
+    DEFAULT_FILENAME = "transformer_checkpoint.pt"
 
-    def __init__(self, path):
+    def __init__(self, path=None):
+        if path is None:
+            storage_dir = os.environ.get(
+                "NEXAMIND_STORAGE_DIR",
+                "data/persistent_model"
+            )
+            path = Path(storage_dir) / self.DEFAULT_FILENAME
+
         self.path = Path(path)
 
     def save(
@@ -31,7 +40,6 @@ class NexaMindModelCheckpoint:
         history = history or []
         metadata = metadata or {}
 
-        # Ensure metadata and history contain safe basic data.
         json.dumps(history)
         json.dumps(metadata)
 
