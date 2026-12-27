@@ -1,4 +1,7 @@
+
 import json
+import os
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -9,6 +12,8 @@ class NexaMindTokenizer:
     UNK = "<UNK>"
     BOS = "<BOS>"
     EOS = "<EOS>"
+
+    DEFAULT_FILENAME = "nexamind_vocab.json"
 
     def __init__(self):
         self.special_tokens = [
@@ -23,6 +28,14 @@ class NexaMindTokenizer:
         self.reverse_vocab = {
             index: token for token, index in self.vocab.items()
         }
+
+    @classmethod
+    def _default_path(cls):
+        storage_dir = os.environ.get(
+            "NEXAMIND_STORAGE_DIR",
+            "data"
+        )
+        return Path(storage_dir) / cls.DEFAULT_FILENAME
 
     def tokenize(self, text):
         if not isinstance(text, str):
@@ -131,20 +144,41 @@ class NexaMindTokenizer:
 
         return text
 
-    def save(self, path="data/nexamind_vocab.json"):
-        path = Path(path)
+    def save(self, path=None):
+        path = Path(path) if path is not None else self._default_path()
         path.parent.mkdir(parents=True, exist_ok=True)
 
-        temporary_path = path.with_suffix(".tmp")
+        temporary_path = None
 
-        with temporary_path.open("w", encoding="utf-8") as file:
-            json.dump(self.vocab, file, ensure_ascii=False, indent=2)
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                suffix=".tmp",
+                delete=False
+            ) as file:
+                temporary_path = Path(file.name)
 
-        temporary_path.replace(path)
-        return True
+                json.dump(
+                    self.vocab,
+                    file,
+                    ensure_ascii=False,
+                    indent=2
+                )
 
-    def load(self, path="data/nexamind_vocab.json"):
-        path = Path(path)
+                file.flush()
+                os.fsync(file.fileno())
+
+            os.replace(temporary_path, path)
+            return True
+
+        finally:
+            if temporary_path is not None and temporary_path.exists():
+                temporary_path.unlink()
+
+    def load(self, path=None):
+        path = Path(path) if path is not None else self._default_path()
 
         if not path.is_file():
             return False
@@ -162,7 +196,7 @@ class NexaMindTokenizer:
             ids = list(vocab.values())
 
             if (
-                not all(isinstance(i, int) and i >= 0 for i in ids)
+                not all(isinstance(i, int) and not isinstance(i, bool) and i >= 0 for i in ids)
                 or len(set(ids)) != len(ids)
                 or set(ids) != set(range(len(ids)))
             ):
