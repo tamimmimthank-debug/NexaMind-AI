@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -8,7 +7,7 @@ class NexaMindGoogleDriveStorage:
     def __init__(
         self,
         folder_name="NexaMind-AI/persistent_model",
-        mount_point="/content/drive"
+        mount_point="/content/personal_drive"
     ):
         self.mount_point = Path(mount_point)
         self.folder_name = Path(folder_name)
@@ -21,6 +20,9 @@ class NexaMindGoogleDriveStorage:
         )
 
     def mount(self):
+        if (self.mount_point / "MyDrive").is_dir():
+            return True
+
         try:
             from google.colab import drive
         except ImportError as exc:
@@ -30,14 +32,16 @@ class NexaMindGoogleDriveStorage:
 
         self.mount_point.mkdir(parents=True, exist_ok=True)
 
-        drive.mount(
-            str(self.mount_point),
-            force_remount=False
-        )
+        drive.mount(str(self.mount_point))
 
         return True
 
     def prepare(self):
+        if not (self.mount_point / "MyDrive").is_dir():
+            raise RuntimeError(
+                "Personal Google Drive is not mounted"
+            )
+
         self.storage_dir.mkdir(
             parents=True,
             exist_ok=True
@@ -47,15 +51,14 @@ class NexaMindGoogleDriveStorage:
 
         try:
             test_file.write_text(
-                "NexaMind storage is writable",
+                "NexaMind personal storage is writable",
                 encoding="utf-8"
             )
-
             test_file.unlink()
 
         except OSError as exc:
             raise RuntimeError(
-                f"Google Drive storage is not writable: {exc}"
+                f"Personal Drive storage error: {exc}"
             ) from exc
 
         os.environ["NEXAMIND_STORAGE_DIR"] = str(
@@ -79,9 +82,7 @@ class NexaMindGoogleDriveStorage:
 
 if __name__ == "__main__":
     storage = NexaMindGoogleDriveStorage()
-
     path = storage.mount_and_prepare()
 
-    print("PASS: Google Drive Mounted")
-    print("PASS: Storage Directory Prepared")
-    print("Persistent Storage:", path)
+    print("PASS: Personal Google Drive Ready")
+    print("Personal Storage:", path)
