@@ -1,7 +1,10 @@
 
 import inspect
+import os
 import torch
 import torch.nn as nn
+
+from nexamind_model_checkpoint import NexaMindModelCheckpoint
 
 
 class NexaMindLanguageModelTrainer:
@@ -14,7 +17,9 @@ class NexaMindLanguageModelTrainer:
         epochs=10,
         device=None,
         pad_token_id=0,
-        max_grad_norm=1.0
+        max_grad_norm=1.0,
+        checkpoint_path=None,
+        auto_save=True
     ):
         if model is None:
             raise ValueError("Model cannot be None")
@@ -63,6 +68,18 @@ class NexaMindLanguageModelTrainer:
 
         self.history = []
         self.training_steps = 0
+        self.start_epoch = 0
+        self.resumed = False
+
+        self.checkpoint = None
+
+        if checkpoint_path is not None:
+            self.checkpoint = NexaMindModelCheckpoint(
+                checkpoint_path
+            )
+
+        elif auto_save and os.environ.get("NEXAMIND_STORAGE_DIR"):
+            self.checkpoint = NexaMindModelCheckpoint()
 
         parameters = inspect.signature(
             self.model.forward
@@ -194,11 +211,61 @@ class NexaMindLanguageModelTrainer:
             "tokens": total_tokens
         }
 
+    def save_checkpoint(self):
+
+        if self.checkpoint is None:
+            return False
+
+        metadata = {
+            "model_class": self.model.__class__.__name__,
+            "vocab_size": self.model.vocab_size,
+            "d_model": getattr(self.model, "d_model", None),
+            "max_seq_len": getattr(self.model, "max_seq_len", None)
+        }
+
+        return self.checkpoint.save(
+            model=self.model,
+            optimizer=self.optimizer,
+            epoch=self.start_epoch,
+            global_step=self.training_steps,
+            history=self.history,
+            metadata=metadata
+        )
+
+    def load_checkpoint(self):
+
+        if self.checkpoint is None:
+            raise RuntimeError("Checkpoint storage is not configured")
+
+        result = self.checkpoint.load(
+            model=self.model,
+            optimizer=self.optimizer,
+            map_location=self.device
+        )
+
+        if result["metadata"].get("vocab_size") != self.model.vocab_size:
+            raise ValueError("Checkpoint vocabulary size mismatch")
+
+        if not isinstance(result["history"], list):
+            raise ValueError("Invalid checkpoint training history")
+
+        self.history = result["history"]
+        self.training_steps = result["global_step"]
+        self.start_epoch = result["epoch"]
+        self.resumed = True
+
+        return result
+
     def train(self):
 
-        self.history = []
+        if not self.resumed:
+            self.history = []
+            self.start_epoch = 0
 
-        for epoch in range(1, self.epochs + 1):
+        for epoch in range(
+            self.start_epoch + 1,
+            self.epochs + 1
+        ):
 
             result = self.train_epoch()
 
@@ -210,18 +277,26 @@ class NexaMindLanguageModelTrainer:
             }
 
             self.history.append(record)
+            self.start_epoch = epoch
 
             print(
                 f"Epoch {epoch}/{self.epochs} "
                 f"- Loss: {result['loss']:.6f}"
             )
 
+            if self.checkpoint is not None:
+                self.save_checkpoint()
+
         return {
             "training_successful": True,
-            "epochs": self.epochs,
+            "epochs": len(self.history),
             "training_steps": self.training_steps,
-            "final_loss": self.history[-1]["loss"],
-            "history": self.history
+            "final_loss": (
+                self.history[-1]["loss"]
+                if self.history else None
+            ),
+            "checkpoint_saved": self.checkpoint is not None,
+            "history": self.get_history()
         }
 
     def get_history(self):
@@ -236,5 +311,7 @@ class NexaMindLanguageModelTrainer:
                 self.history[-1]["loss"]
                 if self.history else None
             ),
-            "device": str(self.device)
+            "device": str(self.device),
+            "checkpoint_configured": self.checkpoint is not None,
+            "resumed": self.resumed
         }
