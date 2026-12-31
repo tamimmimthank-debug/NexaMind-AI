@@ -7,11 +7,13 @@ from question_analyzer import NexaMindQuestionAnalyzer
 from knowledge import NexaMindKnowledge
 from knowledge_retriever import NexaMindKnowledgeRetriever
 from correction_manager import NexaMindCorrectionManager
+from nexamind_inference_engine import NexaMindInferenceEngine
 
 
 class NexaMindConversationEngine:
 
-    def __init__(self):
+    def __init__(self, inference_engine=None):
+
         self.intent = NexaMindIntent()
         self.generator = NexaMindResponseGenerator()
         self.context = NexaMindContextManager()
@@ -21,6 +23,16 @@ class NexaMindConversationEngine:
         self.knowledge = NexaMindKnowledge()
         self.retriever = NexaMindKnowledgeRetriever(self.knowledge)
         self.corrections = NexaMindCorrectionManager()
+
+        self.inference_engine = inference_engine
+
+        if (
+            isinstance(inference_engine, NexaMindInferenceEngine)
+            and inference_engine.is_loaded()
+        ):
+            self.generator.set_inference_engine(
+                inference_engine
+            )
 
         self.last_analysis = None
 
@@ -41,6 +53,7 @@ class NexaMindConversationEngine:
         ]
 
     def find_verified_correction(self, message):
+
         if not isinstance(message, str):
             return None
 
@@ -50,6 +63,7 @@ class NexaMindConversationEngine:
             return None
 
         for item in reversed(self.corrections.get_verified_corrections()):
+
             question = item.get("question", "")
 
             if isinstance(question, str):
@@ -59,6 +73,7 @@ class NexaMindConversationEngine:
         return None
 
     def find_knowledge_answer(self, message):
+
         try:
             results = self.retriever.search(message, limit=1)
 
@@ -72,12 +87,15 @@ class NexaMindConversationEngine:
         matches = {}
 
         for keyword in keywords:
+
             try:
                 results = self.knowledge.search(keyword)
+
             except (AttributeError, TypeError):
                 continue
 
             for item in results:
+
                 if not isinstance(item, dict):
                     continue
 
@@ -97,6 +115,7 @@ class NexaMindConversationEngine:
         return best[1]
 
     def process(self, message):
+
         if not isinstance(message, str) or not message.strip():
             return "কিছু একটা লিখে পাঠাও।"
 
@@ -118,10 +137,12 @@ class NexaMindConversationEngine:
             response = self.personality.introduce()
 
         elif detected_intent in ("question", "learning"):
+
             knowledge_answer = self.find_knowledge_answer(message)
 
             if knowledge_answer:
                 response = knowledge_answer
+
             else:
                 response = self.generator.generate(
                     detected_intent,
@@ -135,6 +156,7 @@ class NexaMindConversationEngine:
             )
 
         self.context.add_message("assistant", response)
+
         return response
 
     def get_history(self, limit=20):
@@ -146,3 +168,17 @@ class NexaMindConversationEngine:
 
     def get_last_analysis(self):
         return self.last_analysis
+
+    def set_inference_engine(self, engine):
+
+        if not isinstance(engine, NexaMindInferenceEngine):
+            return False
+
+        if not engine.is_loaded():
+            return False
+
+        if not self.generator.set_inference_engine(engine):
+            return False
+
+        self.inference_engine = engine
+        return True
