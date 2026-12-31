@@ -9,6 +9,7 @@ class NexaMindResponseGenerator:
     def __init__(self, name="NexaMind AI", inference_engine=None):
         self.name = name
         self.inference_engine = inference_engine
+        self.last_generation_source = "fallback"
 
         self.responses = {
             "greeting": [
@@ -61,39 +62,45 @@ class NexaMindResponseGenerator:
 
     def generate(self, intent, context=None):
 
+        self.last_generation_source = "fallback"
+
         if (
             self.inference_engine is not None
             and self.inference_engine.is_loaded()
             and intent in ("question", "learning", "general")
         ):
-            prompt = ""
+
+            messages = []
 
             if isinstance(context, list):
-                recent_messages = context[-4:]
+                for item in context[-4:]:
 
-                prompt = " ".join(
-                    item.get("content", "")
-                    for item in recent_messages
-                    if isinstance(item, dict)
-                    and isinstance(item.get("content"), str)
-                )
+                    if not isinstance(item, dict):
+                        continue
+
+                    message = item.get(
+                        "message",
+                        item.get("content", "")
+                    )
+
+                    if isinstance(message, str) and message.strip():
+                        messages.append(message.strip())
+
+            prompt = " ".join(messages)
 
             if not prompt.strip():
-                prompt = intent
+                prompt = "NexaMind AI"
 
-            try:
-                response = self.inference_engine.generate(
-                    prompt,
-                    max_new_tokens=40,
-                    temperature=0.8,
-                    top_k=5
-                )
+            response = self.inference_engine.generate(
+                prompt,
+                max_new_tokens=40,
+                temperature=0.8,
+                top_k=5
+            )
 
-                if isinstance(response, str) and response.strip():
-                    return response.strip()
-
-            except (RuntimeError, ValueError, TypeError):
-                pass
+            if isinstance(response, str) and response.strip():
+                self.last_generation_source = "transformer"
+                return response.strip()
 
         options = self.responses.get(
             intent,
@@ -118,3 +125,6 @@ class NexaMindResponseGenerator:
 
     def get_response_types(self):
         return list(self.responses.keys())
+
+    def get_generation_source(self):
+        return self.last_generation_source
