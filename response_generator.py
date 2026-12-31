@@ -1,10 +1,14 @@
 
 import random
 
+from nexamind_inference_engine import NexaMindInferenceEngine
+
 
 class NexaMindResponseGenerator:
-    def __init__(self, name="NexaMind AI"):
+
+    def __init__(self, name="NexaMind AI", inference_engine=None):
         self.name = name
+        self.inference_engine = inference_engine
 
         self.responses = {
             "greeting": [
@@ -16,7 +20,7 @@ class NexaMindResponseGenerator:
                 f"আমার নাম {self.name}। আমি একটি পরীক্ষামূলক নিজস্ব AI সহকারী।"
             ],
             "capabilities": [
-                "আমি তোমার প্রশ্নের উত্তর খুঁজতে, সংরক্ষিত তথ্য ব্যবহার করতে, কথোপকথনের প্রসঙ্গ মনে রাখতে এবং তোমার দেওয়া সংশোধন যাচাই করে শেখার কাজে সাহায্য করতে পারি। তবে আমার বর্তমান জ্ঞান ও দক্ষতা সীমিত, তাই সব প্রশ্নের সঠিক উত্তর দিতে পারি না।"
+                "আমি প্রশ্নের উত্তর খুঁজতে, সংরক্ষিত তথ্য ব্যবহার করতে এবং কথোপকথনের প্রসঙ্গ মনে রাখতে সাহায্য করতে পারি।"
             ],
             "thanks": [
                 "তোমাকে স্বাগতম!",
@@ -44,14 +48,62 @@ class NexaMindResponseGenerator:
             ]
         }
 
+    def set_inference_engine(self, engine):
+
+        if not isinstance(engine, NexaMindInferenceEngine):
+            return False
+
+        if not engine.is_loaded():
+            return False
+
+        self.inference_engine = engine
+        return True
+
     def generate(self, intent, context=None):
+
+        if (
+            self.inference_engine is not None
+            and self.inference_engine.is_loaded()
+            and intent in ("question", "learning", "general")
+        ):
+            prompt = ""
+
+            if isinstance(context, list):
+                recent_messages = context[-4:]
+
+                prompt = " ".join(
+                    item.get("content", "")
+                    for item in recent_messages
+                    if isinstance(item, dict)
+                    and isinstance(item.get("content"), str)
+                )
+
+            if not prompt.strip():
+                prompt = intent
+
+            try:
+                response = self.inference_engine.generate(
+                    prompt,
+                    max_new_tokens=40,
+                    temperature=0.8,
+                    top_k=5
+                )
+
+                if isinstance(response, str) and response.strip():
+                    return response.strip()
+
+            except (RuntimeError, ValueError, TypeError):
+                pass
+
         options = self.responses.get(
             intent,
             self.responses["general"]
         )
+
         return random.choice(options)
 
     def add_response(self, intent, response):
+
         if not isinstance(intent, str) or not intent.strip():
             return False
 
@@ -61,6 +113,7 @@ class NexaMindResponseGenerator:
         self.responses.setdefault(intent, []).append(
             response.strip()
         )
+
         return True
 
     def get_response_types(self):
