@@ -216,11 +216,23 @@ class NexaMindLanguageModelTrainer:
         if self.checkpoint is None:
             return False
 
+        transformer = getattr(self.model, "transformer", None)
+        layers = getattr(transformer, "layers", None)
+        first_layer = layers[0] if layers is not None and len(layers) > 0 else None
+        attention = getattr(first_layer, "self_attn", None)
+
         metadata = {
             "model_class": self.model.__class__.__name__,
             "vocab_size": self.model.vocab_size,
             "d_model": getattr(self.model, "d_model", None),
-            "max_seq_len": getattr(self.model, "max_seq_len", None)
+            "nhead": getattr(attention, "num_heads", None),
+            "num_layers": len(layers) if layers is not None else None,
+            "max_seq_len": getattr(self.model, "max_seq_len", None),
+            "dropout": getattr(
+                getattr(self.model, "dropout", None),
+                "p",
+                None
+            )
         }
 
         return self.checkpoint.save(
