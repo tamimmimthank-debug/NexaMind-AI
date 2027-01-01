@@ -1,3 +1,4 @@
+
 import math
 import torch
 
@@ -26,7 +27,9 @@ class NexaMindTextGenerator:
         prompt,
         max_new_tokens=50,
         temperature=1.0,
-        top_k=None
+        top_k=None,
+        repetition_penalty=1.2,
+        no_repeat_ngram_size=2
     ):
 
         if not isinstance(prompt, str) or not prompt.strip():
@@ -53,6 +56,21 @@ class NexaMindTextGenerator:
             or top_k < 1
         ):
             raise ValueError("top_k must be positive")
+
+        if (
+            not isinstance(repetition_penalty, (int, float))
+            or isinstance(repetition_penalty, bool)
+            or not math.isfinite(repetition_penalty)
+            or repetition_penalty < 1.0
+        ):
+            raise ValueError("repetition_penalty must be >= 1.0")
+
+        if (
+            not isinstance(no_repeat_ngram_size, int)
+            or isinstance(no_repeat_ngram_size, bool)
+            or no_repeat_ngram_size < 0
+        ):
+            raise ValueError("no_repeat_ngram_size must be non-negative")
 
         device = next(self.model.parameters()).device
 
@@ -117,6 +135,51 @@ class NexaMindTextGenerator:
                     logits[self.pad_token_id] = float("-inf")
                     logits[self.bos_token_id] = float("-inf")
 
+                    # Repetition penalty
+                    if repetition_penalty > 1.0:
+                        previous_tokens = set(token_ids)
+
+                        for token_id in previous_tokens:
+                            if token_id in (
+                                self.pad_token_id,
+                                self.bos_token_id
+                            ):
+                                continue
+
+                            if logits[token_id] < 0:
+                                logits[token_id] *= repetition_penalty
+                            else:
+                                logits[token_id] /= repetition_penalty
+
+                    # No-repeat ngram control
+                    n = no_repeat_ngram_size
+
+                    if n > 0 and len(token_ids) >= n - 1:
+
+                        prefix = (
+                            token_ids[-(n - 1):]
+                            if n > 1 else []
+                        )
+
+                        blocked_tokens = set()
+
+                        for index in range(
+                            len(token_ids) - n + 1
+                        ):
+                            existing_prefix = (
+                                token_ids[index:index + n - 1]
+                                if n > 1 else []
+                            )
+
+                            if existing_prefix == prefix:
+                                blocked_tokens.add(
+                                    token_ids[index + n - 1]
+                                )
+
+                        for token_id in blocked_tokens:
+                            if token_id != self.eos_token_id:
+                                logits[token_id] = float("-inf")
+
                     if top_k is not None:
 
                         k = min(top_k, logits.numel())
@@ -132,7 +195,10 @@ class NexaMindTextGenerator:
                         dim=-1
                     )
 
-                    if not torch.isfinite(probabilities).all():
+                    if (
+                        not torch.isfinite(probabilities).all()
+                        or probabilities.sum().item() <= 0
+                    ):
                         raise RuntimeError(
                             "Invalid generation probabilities"
                         )
