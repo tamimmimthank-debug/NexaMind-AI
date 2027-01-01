@@ -61,16 +61,16 @@ class NexaMindTextGenerator:
             not isinstance(repetition_penalty, (int, float))
             or isinstance(repetition_penalty, bool)
             or not math.isfinite(repetition_penalty)
-            or repetition_penalty < 1.0
+            or repetition_penalty < 1
         ):
-            raise ValueError("repetition_penalty must be >= 1.0")
+            raise ValueError("Invalid repetition_penalty")
 
         if (
             not isinstance(no_repeat_ngram_size, int)
             or isinstance(no_repeat_ngram_size, bool)
             or no_repeat_ngram_size < 0
         ):
-            raise ValueError("no_repeat_ngram_size must be non-negative")
+            raise ValueError("Invalid no_repeat_ngram_size")
 
         device = next(self.model.parameters()).device
 
@@ -84,11 +84,7 @@ class NexaMindTextGenerator:
 
         token_ids = [self.bos_token_id] + prompt_ids
 
-        max_seq_len = getattr(
-            self.model,
-            "max_seq_len",
-            None
-        )
+        max_seq_len = getattr(self.model, "max_seq_len", None)
 
         if not isinstance(max_seq_len, int) or max_seq_len < 1:
             raise ValueError("Model must define a valid max_seq_len")
@@ -135,73 +131,41 @@ class NexaMindTextGenerator:
                     logits[self.pad_token_id] = float("-inf")
                     logits[self.bos_token_id] = float("-inf")
 
-                    # Repetition penalty
                     if repetition_penalty > 1.0:
-                        previous_tokens = set(token_ids)
-
-                        for token_id in previous_tokens:
-                            if token_id in (
-                                self.pad_token_id,
-                                self.bos_token_id
-                            ):
-                                continue
-
+                        for token_id in set(token_ids):
                             if logits[token_id] < 0:
                                 logits[token_id] *= repetition_penalty
                             else:
                                 logits[token_id] /= repetition_penalty
 
-                    # No-repeat ngram control
-                    n = no_repeat_ngram_size
+                    if no_repeat_ngram_size > 0:
+                        n = no_repeat_ngram_size
 
-                    if n > 0 and len(token_ids) >= n - 1:
+                        if len(token_ids) >= n:
+                            prefix = tuple(token_ids[-(n - 1):]) if n > 1 else ()
 
-                        prefix = (
-                            token_ids[-(n - 1):]
-                            if n > 1 else []
-                        )
+                            for index in range(len(token_ids) - n + 1):
+                                previous = token_ids[index:index + n]
 
-                        blocked_tokens = set()
+                                if n == 1 or tuple(previous[:-1]) == prefix:
+                                    candidate = previous[-1]
 
-                        for index in range(
-                            len(token_ids) - n + 1
-                        ):
-                            existing_prefix = (
-                                token_ids[index:index + n - 1]
-                                if n > 1 else []
-                            )
-
-                            if existing_prefix == prefix:
-                                blocked_tokens.add(
-                                    token_ids[index + n - 1]
-                                )
-
-                        for token_id in blocked_tokens:
-                            if token_id != self.eos_token_id:
-                                logits[token_id] = float("-inf")
+                                    if candidate != self.eos_token_id:
+                                        logits[candidate] = float("-inf")
 
                     if top_k is not None:
-
                         k = min(top_k, logits.numel())
-
                         values, _ = torch.topk(logits, k)
-
                         threshold = values[-1]
-
                         logits[logits < threshold] = float("-inf")
 
-                    probabilities = torch.softmax(
-                        logits,
-                        dim=-1
-                    )
+                    probabilities = torch.softmax(logits, dim=-1)
 
                     if (
                         not torch.isfinite(probabilities).all()
                         or probabilities.sum().item() <= 0
                     ):
-                        raise RuntimeError(
-                            "Invalid generation probabilities"
-                        )
+                        raise RuntimeError("Invalid generation probabilities")
 
                     next_token = torch.multinomial(
                         probabilities,
