@@ -40,13 +40,8 @@ class NexaMindInferenceEngine:
             )
         )
 
-        self.tokenizer_path = (
-            storage_dir / "nexamind_vocab.json"
-        )
-
-        self.checkpoint_path = (
-            storage_dir / "transformer_checkpoint.pt"
-        )
+        self.tokenizer_path = storage_dir / "nexamind_vocab.json"
+        self.checkpoint_path = storage_dir / "transformer_checkpoint.pt"
 
         self.tokenizer = None
         self.model = None
@@ -69,18 +64,12 @@ class NexaMindInferenceEngine:
         tokenizer = NexaMindTokenizer()
 
         if not tokenizer.load(self.tokenizer_path):
-            raise RuntimeError(
-                "Tokenizer could not be loaded."
-            )
+            raise RuntimeError("Tokenizer could not be loaded.")
 
         if not tokenizer.vocab:
-            raise RuntimeError(
-                "Tokenizer vocabulary is empty."
-            )
+            raise RuntimeError("Tokenizer vocabulary is empty.")
 
-        checkpoint = NexaMindModelCheckpoint(
-            self.checkpoint_path
-        )
+        checkpoint = NexaMindModelCheckpoint(self.checkpoint_path)
 
         if not checkpoint.exists():
             raise FileNotFoundError(
@@ -116,21 +105,11 @@ class NexaMindInferenceEngine:
                 )
 
         architecture = {
-            "d_model": metadata.get(
-                "d_model", self.d_model
-            ),
-            "nhead": metadata.get(
-                "nhead", self.nhead
-            ),
-            "num_layers": metadata.get(
-                "num_layers", self.num_layers
-            ),
-            "max_seq_len": metadata.get(
-                "max_seq_len", self.max_seq_len
-            ),
-            "dropout": metadata.get(
-                "dropout", self.dropout
-            )
+            "d_model": metadata.get("d_model", self.d_model),
+            "nhead": metadata.get("nhead", self.nhead),
+            "num_layers": metadata.get("num_layers", self.num_layers),
+            "max_seq_len": metadata.get("max_seq_len", self.max_seq_len),
+            "dropout": metadata.get("dropout", self.dropout)
         }
 
         model = NexaMindTransformer(
@@ -177,7 +156,9 @@ class NexaMindInferenceEngine:
         prompt,
         max_new_tokens=50,
         temperature=1.0,
-        top_k=None
+        top_k=None,
+        repetition_penalty=1.2,
+        no_repeat_ngram_size=2
     ):
 
         if not self.loaded:
@@ -189,7 +170,9 @@ class NexaMindInferenceEngine:
             prompt=prompt,
             max_new_tokens=max_new_tokens,
             temperature=temperature,
-            top_k=top_k
+            top_k=top_k,
+            repetition_penalty=repetition_penalty,
+            no_repeat_ngram_size=no_repeat_ngram_size
         )
 
     def is_loaded(self):
