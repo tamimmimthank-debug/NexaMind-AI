@@ -1,3 +1,4 @@
+from pathlib import Path
 
 from intent import NexaMindIntent
 from response_generator import NexaMindResponseGenerator
@@ -8,6 +9,9 @@ from knowledge import NexaMindKnowledge
 from knowledge_retriever import NexaMindKnowledgeRetriever
 from correction_manager import NexaMindCorrectionManager
 from nexamind_inference_engine import NexaMindInferenceEngine
+from nexamind_bengali_semantic_engine import (
+    NexaMindBengaliSemanticEngine
+)
 
 
 class NexaMindConversationEngine:
@@ -21,22 +25,38 @@ class NexaMindConversationEngine:
         self.analyzer = NexaMindQuestionAnalyzer()
 
         self.knowledge = NexaMindKnowledge()
-        self.retriever = NexaMindKnowledgeRetriever(self.knowledge)
-        self.corrections = NexaMindCorrectionManager()
 
+        base_dir = Path(__file__).resolve().parent
+        semantic_memory_path = (
+            base_dir / "data" / "bengali_semantic_memory.json"
+        )
+
+        self.semantic_engine = NexaMindBengaliSemanticEngine(
+            file_path=str(semantic_memory_path)
+        )
+
+        self.retriever = NexaMindKnowledgeRetriever(
+            self.knowledge,
+            semantic_engine=self.semantic_engine
+        )
+
+        self.corrections = NexaMindCorrectionManager()
         self.inference_engine = inference_engine
 
         if (
             isinstance(inference_engine, NexaMindInferenceEngine)
             and inference_engine.is_loaded()
         ):
-            self.generator.set_inference_engine(
-                inference_engine
-            )
+            self.generator.set_inference_engine(inference_engine)
 
         self.last_analysis = None
 
-    def record_correction(self, question, wrong_answer, correct_answer):
+    def record_correction(
+        self,
+        question,
+        wrong_answer,
+        correct_answer
+    ):
         return self.corrections.add_correction(
             question,
             wrong_answer,
@@ -62,8 +82,9 @@ class NexaMindConversationEngine:
         if not normalized:
             return None
 
-        for item in reversed(self.corrections.get_verified_corrections()):
-
+        for item in reversed(
+            self.corrections.get_verified_corrections()
+        ):
             question = item.get("question", "")
 
             if isinstance(question, str):
@@ -75,12 +96,20 @@ class NexaMindConversationEngine:
     def find_knowledge_answer(self, message):
 
         try:
-            results = self.retriever.search(message, limit=1)
+            results = self.retriever.search(
+                message,
+                limit=1
+            )
 
             if results:
                 return results[0]["information"]
 
-        except (AttributeError, TypeError, ValueError, KeyError):
+        except (
+            AttributeError,
+            TypeError,
+            ValueError,
+            KeyError
+        ):
             pass
 
         keywords = self.analyzer.extract_keywords(message)
@@ -112,6 +141,7 @@ class NexaMindConversationEngine:
             return None
 
         best = max(matches, key=matches.get)
+
         return best[1]
 
     def process(self, message):
@@ -120,9 +150,11 @@ class NexaMindConversationEngine:
             return "কিছু একটা লিখে পাঠাও।"
 
         message = message.strip()
+
         self.context.add_message("user", message)
 
         self.last_analysis = self.analyzer.analyze(message)
+
         detected_intent = self.intent.detect(message)
 
         verified_answer = self.find_verified_correction(message)
@@ -181,4 +213,5 @@ class NexaMindConversationEngine:
             return False
 
         self.inference_engine = engine
+
         return True
