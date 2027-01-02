@@ -1,5 +1,6 @@
 
 import re
+import unicodedata
 from difflib import SequenceMatcher
 
 
@@ -10,26 +11,26 @@ class NexaMindSemanticMatcher:
         if not isinstance(text, str):
             return ""
 
+        text = unicodedata.normalize("NFC", text)
         text = text.casefold().strip()
 
-        # Remove punctuation and normalize spaces
-        text = re.sub(
-            r"[^\w\s]",
-            " ",
-            text,
-            flags=re.UNICODE
-        )
+        cleaned = []
 
-        text = re.sub(r"\s+", " ", text)
+        for char in text:
+            category = unicodedata.category(char)
 
-        return text.strip()
+            if category[0] in ("L", "M", "N") or char.isspace():
+                cleaned.append(char)
+            else:
+                cleaned.append(" ")
+
+        text = "".join(cleaned)
+
+        return re.sub(r"\s+", " ", text).strip()
 
     def _character_similarity(self, first, second):
-
         return SequenceMatcher(
-            None,
-            first,
-            second
+            None, first, second
         ).ratio()
 
     def _word_similarity(self, first, second):
@@ -57,22 +58,16 @@ class NexaMindSemanticMatcher:
             return 1.0
 
         character_score = self._character_similarity(
-            first,
-            second
+            first, second
         )
 
         word_score = self._word_similarity(
-            first,
-            second
-        )
-
-        combined_score = (
-            character_score * 0.70
-            + word_score * 0.30
+            first, second
         )
 
         return round(
-            min(1.0, max(0.0, combined_score)),
+            character_score * 0.70
+            + word_score * 0.30,
             3
         )
 
@@ -101,10 +96,7 @@ class NexaMindSemanticMatcher:
             if not isinstance(candidate, str):
                 continue
 
-            score = self.similarity(
-                query,
-                candidate
-            )
+            score = self.similarity(query, candidate)
 
             if score > best_score:
                 best_score = score
@@ -146,13 +138,9 @@ class NexaMindSemanticMatcher:
             if not isinstance(candidate, str):
                 continue
 
-            score = self.similarity(
-                query,
-                candidate
-            )
+            score = self.similarity(query, candidate)
 
             if score >= threshold:
-
                 results.append({
                     "text": candidate,
                     "similarity": score
