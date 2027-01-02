@@ -15,6 +15,7 @@ class NexaMindKnowledgeRetriever:
     ):
         self.knowledge = knowledge
         self.semantic_engine = semantic_engine
+
         self.semantic_matcher = (
             semantic_matcher
             if semantic_matcher is not None
@@ -23,11 +24,11 @@ class NexaMindKnowledgeRetriever:
 
     @staticmethod
     def normalize(text):
+
         if not isinstance(text, str):
             return ""
 
         text = text.casefold().strip()
-        text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
 
         return re.sub(r"\s+", " ", text)
 
@@ -38,46 +39,107 @@ class NexaMindKnowledgeRetriever:
         if self.semantic_engine is None:
             return variants
 
-        words = query.split()
+        for word in query.split():
 
-        for word in words:
             try:
-                synonyms = self.semantic_engine.get_synonyms(word)
+                synonyms = self.semantic_engine.get_synonyms(
+                    word
+                )
             except (AttributeError, TypeError):
                 synonyms = []
 
-            if isinstance(synonyms, list):
+            if isinstance(synonyms, (list, tuple)):
                 variants.extend(synonyms)
 
         try:
-            related = self.semantic_engine.get_related_phrase(query)
+            related = self.semantic_engine.get_related_phrase(
+                query
+            )
         except (AttributeError, TypeError):
             related = None
 
         if isinstance(related, str) and related.strip():
             variants.append(related)
 
-        return list(dict.fromkeys(
-            self.normalize(item)
-            for item in variants
-            if isinstance(item, str) and item.strip()
-        ))
+        cleaned = []
+
+        for item in variants:
+
+            if not isinstance(item, str):
+                continue
+
+            item = self.normalize(item)
+
+            if item and item not in cleaned:
+                cleaned.append(item)
+
+        return cleaned
 
     def _similarity(self, first, second):
 
         try:
-            return self.semantic_matcher.similarity(
+            matcher_score = self.semantic_matcher.similarity(
                 first,
                 second
             )
         except (AttributeError, TypeError, ValueError):
-            return SequenceMatcher(
+            matcher_score = SequenceMatcher(
                 None,
                 first,
                 second
             ).ratio()
 
-    def search(self, query, minimum_score=0.35, limit=5):
+        scores = [matcher_score]
+
+        if self.semantic_engine is not None:
+
+            try:
+                phrase_score = (
+                    self.semantic_engine.phrase_similarity(
+                        first,
+                        second
+                    )
+                )
+
+                scores.append(phrase_score)
+
+            except (
+                AttributeError,
+                TypeError,
+                ValueError
+            ):
+                pass
+
+            try:
+                meaning = self.semantic_engine.compare_meaning(
+                    first,
+                    second
+                )
+
+                if meaning.get("related") is True:
+                    scores.append(1.0)
+
+            except (
+                AttributeError,
+                TypeError,
+                ValueError
+            ):
+                pass
+
+        valid_scores = [
+            score for score in scores
+            if isinstance(score, (int, float))
+            and 0.0 <= score <= 1.0
+        ]
+
+        return max(valid_scores, default=0.0)
+
+    def search(
+        self,
+        query,
+        minimum_score=0.35,
+        limit=5
+    ):
 
         if not isinstance(query, str) or not query.strip():
             return []
@@ -127,23 +189,25 @@ class NexaMindKnowledgeRetriever:
 
             best_score = 0.0
 
+            item_text = (
+                topic + " " + information
+            ).strip()
+
+            item_words = set(item_text.split())
+
             for variant in variants:
 
                 topic_score = self._similarity(
                     variant,
                     topic
-                )
+                ) if topic else 0.0
 
                 info_score = self._similarity(
                     variant,
                     information
-                )
+                ) if information else 0.0
 
                 query_words = set(variant.split())
-
-                item_words = set(
-                    (topic + " " + information).split()
-                )
 
                 overlap = (
                     len(query_words & item_words)
@@ -156,7 +220,10 @@ class NexaMindKnowledgeRetriever:
                     overlap
                 )
 
-                best_score = max(best_score, score)
+                best_score = max(
+                    best_score,
+                    score
+                )
 
             if best_score >= minimum_score:
 
@@ -164,7 +231,10 @@ class NexaMindKnowledgeRetriever:
                     "topic": topic_original,
                     "information": info_original,
                     "score": round(best_score, 3),
-                    "source": item.get("source", "unknown")
+                    "source": item.get(
+                        "source",
+                        "unknown"
+                    )
                 })
 
         results.sort(
@@ -176,7 +246,10 @@ class NexaMindKnowledgeRetriever:
 
     def get_best_answer(self, query):
 
-        results = self.search(query, limit=1)
+        results = self.search(
+            query,
+            limit=1
+        )
 
         if not results:
             return None
