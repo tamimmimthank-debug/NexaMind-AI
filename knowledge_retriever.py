@@ -1,12 +1,25 @@
+
 import re
 from difflib import SequenceMatcher
+
+from semantic_matcher import NexaMindSemanticMatcher
 
 
 class NexaMindKnowledgeRetriever:
 
-    def __init__(self, knowledge, semantic_engine=None):
+    def __init__(
+        self,
+        knowledge,
+        semantic_engine=None,
+        semantic_matcher=None
+    ):
         self.knowledge = knowledge
         self.semantic_engine = semantic_engine
+        self.semantic_matcher = (
+            semantic_matcher
+            if semantic_matcher is not None
+            else NexaMindSemanticMatcher()
+        )
 
     @staticmethod
     def normalize(text):
@@ -49,6 +62,20 @@ class NexaMindKnowledgeRetriever:
             for item in variants
             if isinstance(item, str) and item.strip()
         ))
+
+    def _similarity(self, first, second):
+
+        try:
+            return self.semantic_matcher.similarity(
+                first,
+                second
+            )
+        except (AttributeError, TypeError, ValueError):
+            return SequenceMatcher(
+                None,
+                first,
+                second
+            ).ratio()
 
     def search(self, query, minimum_score=0.35, limit=5):
 
@@ -102,13 +129,15 @@ class NexaMindKnowledgeRetriever:
 
             for variant in variants:
 
-                topic_score = SequenceMatcher(
-                    None, variant, topic
-                ).ratio()
+                topic_score = self._similarity(
+                    variant,
+                    topic
+                )
 
-                info_score = SequenceMatcher(
-                    None, variant, information
-                ).ratio()
+                info_score = self._similarity(
+                    variant,
+                    information
+                )
 
                 query_words = set(variant.split())
 
