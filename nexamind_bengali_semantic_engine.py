@@ -1,4 +1,7 @@
+
 import re
+import unicodedata
+from difflib import SequenceMatcher
 
 
 class NexaMindBengaliSemanticEngine:
@@ -8,15 +11,18 @@ class NexaMindBengaliSemanticEngine:
         self.phrases = {}
 
     def normalize(self, text):
+
         if not isinstance(text, str):
             return ""
 
-        text = text.strip()
+        text = unicodedata.normalize("NFC", text)
+        text = text.casefold().strip()
         text = re.sub(r"\s+", " ", text)
 
         return text
 
     def add_synonyms(self, words):
+
         if not isinstance(words, (list, tuple)):
             raise TypeError("Words must be a list or tuple")
 
@@ -33,12 +39,14 @@ class NexaMindBengaliSemanticEngine:
 
         for word in cleaned:
             self.synonyms[word] = [
-                item for item in cleaned if item != word
+                item for item in cleaned
+                if item != word
             ]
 
         return True
 
     def add_phrase_pair(self, first, second):
+
         first = self.normalize(first)
         second = self.normalize(second)
 
@@ -54,11 +62,13 @@ class NexaMindBengaliSemanticEngine:
         return True
 
     def get_synonyms(self, word):
+
         word = self.normalize(word)
 
         return list(self.synonyms.get(word, []))
 
     def are_synonyms(self, first, second):
+
         first = self.normalize(first)
         second = self.normalize(second)
 
@@ -71,16 +81,97 @@ class NexaMindBengaliSemanticEngine:
         return second in self.synonyms.get(first, [])
 
     def get_related_phrase(self, phrase):
+
         phrase = self.normalize(phrase)
 
-        related = self.phrases.get(phrase)
+        return self.phrases.get(phrase)
 
-        if related is None:
-            return None
+    def _word_similarity(self, first, second):
 
-        return related
+        first_words = set(first.split())
+        second_words = set(second.split())
+
+        if not first_words or not second_words:
+            return 0.0
+
+        common = first_words & second_words
+        total = first_words | second_words
+
+        return len(common) / len(total)
+
+    def phrase_similarity(self, first, second):
+
+        first = self.normalize(first)
+        second = self.normalize(second)
+
+        if not first or not second:
+            return 0.0
+
+        if first == second:
+            return 1.0
+
+        character_score = SequenceMatcher(
+            None, first, second
+        ).ratio()
+
+        word_score = self._word_similarity(
+            first, second
+        )
+
+        return round(
+            character_score * 0.7
+            + word_score * 0.3,
+            3
+        )
+
+    def find_related_phrases(
+        self,
+        phrase,
+        candidates,
+        threshold=0.5
+    ):
+
+        if not isinstance(candidates, (list, tuple)):
+            return []
+
+        try:
+            threshold = float(threshold)
+        except (TypeError, ValueError):
+            return []
+
+        if not 0 <= threshold <= 1:
+            return []
+
+        phrase = self.normalize(phrase)
+
+        if not phrase:
+            return []
+
+        results = []
+
+        for candidate in candidates:
+
+            if not isinstance(candidate, str):
+                continue
+
+            score = self.phrase_similarity(
+                phrase, candidate
+            )
+
+            if score >= threshold:
+                results.append({
+                    "text": candidate,
+                    "similarity": score
+                })
+
+        return sorted(
+            results,
+            key=lambda item: item["similarity"],
+            reverse=True
+        )
 
     def compare_meaning(self, first, second):
+
         first = self.normalize(first)
         second = self.normalize(second)
 
@@ -114,6 +205,7 @@ class NexaMindBengaliSemanticEngine:
         }
 
     def get_statistics(self):
+
         return {
             "synonym_groups": len(self.synonyms),
             "phrase_pairs": len(self.phrases) // 2,
@@ -124,6 +216,8 @@ class NexaMindBengaliSemanticEngine:
         }
 
     def clear(self):
+
         self.synonyms.clear()
         self.phrases.clear()
+
         return True
