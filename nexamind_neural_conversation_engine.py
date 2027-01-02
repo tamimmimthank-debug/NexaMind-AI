@@ -1,3 +1,4 @@
+
 from nexamind_text_generator import NexaMindTextGenerator
 from conversation import NexaMindConversation
 from nexamind_conversation_memory import NexaMindConversationMemory
@@ -34,6 +35,58 @@ class NexaMindNeuralConversationEngine:
         self.temperature = temperature
         self.top_k = top_k
 
+    def _get_memory_context(self):
+        saved_memories = self.memory.recall()
+
+        if not isinstance(saved_memories, list):
+            return []
+
+        valid_memories = []
+
+        for item in saved_memories:
+            if not isinstance(item, dict):
+                continue
+
+            category = item.get("category")
+            information = item.get("information")
+
+            if (
+                isinstance(category, str)
+                and isinstance(information, str)
+                and category.strip()
+                and information.strip()
+            ):
+                valid_memories.append(
+                    category.strip() + ": " + information.strip()
+                )
+
+        return valid_memories[-5:]
+
+    def _build_prompt(self, history, memories):
+        memory_context = ""
+
+        if memories:
+            memory_context = (
+                "Relevant memories:\n"
+                + "\n".join(memories)
+                + "\n"
+            )
+
+        conversation_text = "\n".join(
+            (
+                "User: " + item["message"]
+                if item["role"] == "user"
+                else "NexaMind: " + item["message"]
+            )
+            for item in history
+        )
+
+        return (
+            memory_context
+            + conversation_text
+            + "\nNexaMind:"
+        )
+
     def process(self, message):
 
         if not isinstance(message, str) or not message.strip():
@@ -41,37 +94,33 @@ class NexaMindNeuralConversationEngine:
 
         message = message.strip()
 
+        max_seq_len = getattr(
+            self.model,
+            "max_seq_len",
+            None
+        )
+
+        if (
+            not isinstance(max_seq_len, int)
+            or max_seq_len < 4
+        ):
+            return "মডেলের sequence length সঠিক নয়।"
+
         self.conversation.add_user_message(message)
         self.memory.add_message("user", message)
 
         history = self.conversation.get_recent_history(8)
+        memories = self._get_memory_context()
 
-        saved_memories = self.memory.recall()
-
-        memory_context = ""
-
-        if saved_memories:
-            memory_context = "\nRelevant memories:\n"
-
-            for item in saved_memories[-5:]:
-                memory_context += (
-                    item["category"] + ": "
-                    + item["information"] + "\n"
-                )
+        prompt = ""
+        available_tokens = 0
 
         while history:
 
-            prompt = "\n".join(
-                (
-                    "User: " + item["message"]
-                    if item["role"] == "user"
-                    else "NexaMind: " + item["message"]
-                )
-                for item in history
+            prompt = self._build_prompt(
+                history,
+                memories
             )
-
-            prompt = memory_context + prompt
-            prompt += "\nNexaMind:"
 
             prompt_length = len(
                 self.tokenizer.encode(
@@ -80,8 +129,6 @@ class NexaMindNeuralConversationEngine:
                 )
             )
 
-            max_seq_len = self.model.max_seq_len
-
             available_tokens = (
                 max_seq_len - prompt_length - 2
             )
@@ -89,10 +136,21 @@ class NexaMindNeuralConversationEngine:
             if available_tokens > 0:
                 break
 
-            history = history[1:]
+            if memories:
+                memories = memories[1:]
+                continue
 
-        if not history or available_tokens <= 0:
-            return "এই কথোপকথনটি প্রক্রিয়া করার জন্য অনেক বড়।"
+            if len(history) > 1:
+                history = history[1:]
+                continue
+
+            break
+
+        if available_tokens <= 0:
+            return (
+                "এই বার্তাটি মডেলের সীমার চেয়ে বড়। "
+                "আরও ছোট করে লিখে পাঠাও।"
+            )
 
         token_limit = min(
             self.max_new_tokens,
@@ -112,7 +170,9 @@ class NexaMindNeuralConversationEngine:
             response = output.strip()
 
         if not response:
-            response = "আমি এখনো এই প্রশ্নের উত্তর তৈরি করতে পারছি না।"
+            response = (
+                "আমি এখনো এই প্রশ্নের উত্তর তৈরি করতে পারছি না।"
+            )
 
         self.conversation.add_ai_message(response)
         self.memory.add_message("assistant", response)
@@ -120,7 +180,10 @@ class NexaMindNeuralConversationEngine:
         return response
 
     def remember(self, category, information):
-        return self.memory.remember(category, information)
+        return self.memory.remember(
+            category,
+            information
+        )
 
     def recall(self, keyword=None):
         return self.memory.recall(keyword)
